@@ -13,6 +13,9 @@ import tempfile
 import time
 from pathlib import Path
 
+import psycopg
+from psycopg.conninfo import make_conninfo
+
 from exchangeapp.core import TradingError
 from exchangeapp.invariants import audit
 from exchangeapp.pg_core import PostgresExchange
@@ -28,7 +31,15 @@ def run():
     if not Path(MATCHER).is_file():
         raise RuntimeError("actual compiled C++ matcher missing")
 
-    exchange = PostgresExchange(DSN, MATCHER)
+    # Isolate this drill from the shared Kafka/broker-outage market state.
+    # Only the explicitly disposable localhost database permits schema reset.
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        conn.execute("DROP SCHEMA IF EXISTS tradeloop_matcher_crash CASCADE")
+        conn.execute("CREATE SCHEMA tradeloop_matcher_crash")
+    isolated_dsn = make_conninfo(
+        DSN, options="-csearch_path=tradeloop_matcher_crash"
+    )
+    exchange = PostgresExchange(isolated_dsn, MATCHER)
     exchange.seed("KillMatcherBuyer", 1000, 0)
     exchange.seed("KillMatcherSeller", 0, 2)
     exchange.place("KillMatcherSeller", "resting-sell", "sell", 100, 1)
@@ -53,7 +64,7 @@ def run():
             encoding="utf-8",
         )
         wrapper.chmod(0o700)
-        dying = PostgresExchange(DSN, str(wrapper))
+        dying = PostgresExchange(isolated_dsn, str(wrapper))
         try:
             dying.place("KillMatcherBuyer", "retry-after-engine-kill", "buy", 101, 1)
         except TradingError as exc:
