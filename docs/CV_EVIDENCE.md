@@ -76,3 +76,17 @@ A **same-machine paired A/B CI experiment** ([workflow 45847822409](https://gith
 - Final command JSON, including price-time matching outcome and fill IDs: **identical**.
 
 **Strict scope:** This is a paired benchmark of subprocess startup, C++ replay and JSON response, **not** total trade-settlement or Kafka/PostgreSQL processing time. Separate end-to-end CI runs after this change were slower than the pre-change end-to-end run. Do not claim a full-platform throughput gain without a controlled, paired before/after trial under matched runner conditions. The architecture still replays the full command history on every request and cannot claim constant-time execution, zero allocations or HFT latency.
+
+## Persistent C++ matcher mirror experiment — verified 2026-11-26
+
+The experimental `exchangeapp.matcher_mirror.CommittedMatcherMirror` process reads only **committed SQLite commands**, keeps the `matching_session --interactive` C++ engine warm, detects worker death and mismatched committed histories, and reconstructs state by replaying committed commands. Tests cover exact outcome comparison with canonical full-batch matching, cancellation, process kill and a rolled-back settlement transaction. **This is a read-only sidecar**, not the authoritative matching path used for trade settlement.
+
+[Paired benchmark CI run 45848906758](https://github.com/olabs123-hue/TradeLoop/actions/runs/45848906758) compared the persistent mirror with launching a fresh C++ process and replaying history for **120 commands, 3 independent trials** on the same runner:
+
+| Metric | Median per 120-command trial |
+|---|---:|
+| Persistent committed-command mirror | **30.717 ms** |
+| Fresh C++ process per command + replay | **141.721 ms** |
+| Paired total speedup (fresh / persistent) | **4.614x** |
+
+Every C++ matching result agreed with the baseline. Scope includes SQLite command queries and C++ IPC for the mirror, and C++ subprocess launches/replay for the baseline. **Not a 4.61x trading platform throughput gain:** the actual FastAPI settlement path still uses a fresh process within each authoritative DB transaction. This experiment contains no Kafka, PostgreSQL authoritative settlement, network traversal, cross-process fencing, or atomic worker rollback.
