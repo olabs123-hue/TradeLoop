@@ -2,6 +2,15 @@ name: Redpanda and PostgreSQL integration
 on:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - 'exchangeapp/**'
+      - 'bridge/**'
+      - 'tests/test_postgres_primary.py'
+      - 'tests/test_kafka_postgres_live.py'
+      - 'tests/broker_restart_recovery.py'
+      - 'compose.full.yml'
+      - '.github/workflows/integration.yml'
   workflow_dispatch:
 permissions:
   contents: read
