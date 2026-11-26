@@ -1,0 +1,52 @@
+name: Docker demo smoke test
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  docker-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build full C++ / Python / React Docker image
+        run: docker build -f Dockerfile.demo -t tradeloop-demo:ci .
+      - name: Start local-only demo container
+        run: docker run --rm -d --name tradeloop-ci -p 127.0.0.1:8010:8000 tradeloop-demo:ci
+      - name: HTTP smoke test, trade and ledger audit
+        run: |
+          python3 - <<'PY'
+          import json,time,urllib.request
+          url='http://127.0.0.1:8010'
+          def get(path):
+              with urllib.request.urlopen(url+path,timeout=5) as r:return r.read().decode()
+          def post(path,payload):
+              req=urllib.request.Request(url+path,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json'},method='POST')
+              with urllib.request.urlopen(req,timeout=5) as r:return json.load(r)
+          for i in range(40):
+              try:
+                  assert json.loads(get('/api/health'))['status']=='ok'
+                  break
+              except Exception:
+                  if i==39:raise
+                  time.sleep(1)
+          assert '<div id="root"></div>' in get('/')
+          post('/api/accounts',{'account':'Alice','cash':10000,'inventory':0})
+          post('/api/accounts',{'account':'Bob','cash':0,'inventory':10})
+          post('/api/orders',{'account':'Bob','request_key':'sell1','side':'sell','price':100,'quantity':4})
+          result=post('/api/orders',{'account':'Alice','request_key':'buy1','side':'buy','price':102,'quantity':4})
+          assert len(result['fills'])==1 and result['fills'][0]['price']==100
+          state=json.loads(get('/api/state'))
+          assert len(state['ledger'])==4 and len(state['fills'])==1
+          assert json.loads(get('/api/replay-audit'))['ok']
+          assert 'tradeloop_demo_fills_settled_total' in get('/metrics')
+          print('PASS: containerized React + API + C++ matching + balanced ledger + deterministic replay')
+          PY
+      - name: Show container logs on failure
+        if: failure()
+        run: docker logs tradeloop-ci || true
+      - name: Stop container
+        if: always()
+        run: docker rm -f tradeloop-ci || true

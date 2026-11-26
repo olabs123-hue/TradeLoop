@@ -62,6 +62,23 @@ def test_live_broker_database_projection(tmp_path):
         assert len(received)==len(events)
         for e in received:
             assert apply_event(conn,e) is False
+        # Simulate a publisher crash after broker ACK but before the local cursor
+        # is durably advanced. Re-publishing stable IDs MUST not settle twice.
+        import sqlite3
+        with sqlite3.connect(exchange.path) as sqlite:
+            sqlite.execute("UPDATE publisher_cursor SET event_id=0 WHERE name='kafka'")
+        assert Outbox(exchange.path).run_once(sender)==len(events)
+        duplicates=[]
+        deadline=time.time()+30
+        while len(duplicates)<len(events) and time.time()<deadline:
+            msg=consumer.poll(1)
+            if msg is None:continue
+            assert not msg.error(),str(msg.error())
+            e=json.loads(msg.value())
+            assert apply_event(conn,e) is False
+            consumer.commit(message=msg,asynchronous=False)
+            duplicates.append(e)
+        assert len(duplicates)==len(events)
         report=verify(conn)
         assert report['balanced'] is True and report['fills']==1
         assert report['cash']==10000 and report['inventory']==20

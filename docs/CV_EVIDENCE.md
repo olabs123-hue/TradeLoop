@@ -1,0 +1,26 @@
+# TradeLoop CV claims — verified scope and evidence
+
+This is an **educational simulated exchange**, not a production low-latency trading system. Every public claim must point to a reproducible test.
+
+## Measured locally during development
+
+| Claim | Evidence | Scope / caution |
+|---|---|---|
+| C++ matching behavior | `tests/engine_tests.cpp`, independent reference oracle, 10,000 seeded randomized operations | The matcher is single-process, uses standard-library allocations, and is not a production matching engine |
+| Journal/deterministic replay | `tests/journal_tests.cpp`; `tests/test_platform.py` | In-memory matcher commands + local durable journal; integration replay rebuilds a new SQLite DB from committed commands |
+| Balanced settlement | `tests/test_platform.py` | Every simulated fill writes 2 cash and 2 asset ledger rows, total zero per asset/fill |
+| Fault recovery | `test_real_process_sigkill_before_commit_no_imbalanced_ledger` | 3 real SIGKILLs before SQLite commit, no partial ledger or account changes after process death; not disk power-loss testing |
+| 40 local demo trades | `python -m tools.load_test --trades 40` | One local run about 102–103 **trades/s**, including repeated C++ process startup and SQLite; not sustained cross-machine performance |
+| Event outbox delivery | `tests/test_outbox.py` | Local mock-producer ACK failures, cursor unchanged; stable event IDs |
+| Kafka → PostgreSQL replica | `tests/test_kafka_postgres_live.py` / `.github/workflows/integration.yml` | Actual broker+DB CI runs and duplicate replay; PostgreSQL is a secondary projection, not authoritative settlement |
+| React terminal | `frontend/src/App.tsx`, CI `npm run build`, Docker smoke test | Demo account selection, order book, live WebSocket updates, fills, positions and mark-to-market P&L |
+
+## Responsible one-page CV wording (once tests pass)
+
+**TradeLoop — Real-Time Trading & Settlement Simulator | C++17 · Python · Kafka · PostgreSQL · FastAPI · React/TS**
+
+- Integrated a C++17 price-time-priority matching engine with a FastAPI gateway, React trading terminal and transactional simulated ledger for maker-price fills, idempotent order admission and live positions.
+- Implemented atomic cash/inventory reservations and balanced double-entry settlement; validated transaction rollback under three real process-kill scenarios and deterministic state reconstruction.
+- Added an at-least-once Kafka outbox and idempotent PostgreSQL ledger projection, using stable event IDs and consumer offset commits after database transactions.
+
+**Do not claim:** microsecond **end-to-end** latency, zero heap allocations, production exactly-once delivery, PostgreSQL as the authoritative settlement store, external penetration-test security, hosted live URL, complete autonomous chaos recovery or real financial transactions. These are not currently supported.
