@@ -59,6 +59,9 @@ public:
     // Reserve before the timed workload, not during latency measurement.
     void reserve_order_capacity(std::size_t expected_orders);
     SubmitResult submit(const NewOrder& order);
+    // Reuse an existing result's trade-vector capacity across submissions.
+    // The result is overwritten (including on rejection); do not share it across threads.
+    void submit_into(const NewOrder& order, SubmitResult& result);
     bool cancel(OrderId id);
     std::vector<Level> bids(std::size_t max_levels = 10) const;
     std::vector<Level> asks(std::size_t max_levels = 10) const;
