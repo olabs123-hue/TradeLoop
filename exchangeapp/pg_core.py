@@ -7,6 +7,7 @@ throughput, HA, user isolation or production safety.
 from __future__ import annotations
 
 import os
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -80,7 +81,10 @@ class InsertedCommand:
 
 
 class PostgresExchange(Exchange):
-    def __init__(self, dsn, matching_binary=None):
+    def __init__(self, dsn, matching_binary=None, *, timing_callback=None):
+        # Optional diagnostic callback(name: str, elapsed_ns: int).
+        # No measurements, locks, or DB behavior change without opt-in.
+        self._timing_callback = timing_callback
         self.path = dsn
         self.dsn = dsn
         self.binary = str(matching_binary or os.environ.get(
@@ -95,11 +99,32 @@ class PostgresExchange(Exchange):
     def tx(self):
         # Single global lock preserves deterministic sequence and consistent
         # replay across concurrent requests. Deliberately not horizontally scalable.
-        with psycopg.connect(self.dsn, autocommit=True, row_factory=dict_row,
-                             connect_timeout=10) as conn:
-            with conn.transaction():
-                conn.execute('SELECT pg_advisory_xact_lock(834729152)')
-                yield SqlCompat(conn)
+        # Opt-in instrumentation measures real wait vs execution; it does NOT
+        # change the advisory lock, transaction isolation or commit order.
+        callback = self._timing_callback
+        started = time.perf_counter_ns() if callback is not None else 0
+        try:
+            connect_started = time.perf_counter_ns() if callback is not None else 0
+            with psycopg.connect(self.dsn, autocommit=True, row_factory=dict_row,
+                                 connect_timeout=10) as conn:
+                if callback is not None:
+                    callback('pg_primary_connection', time.perf_counter_ns() - connect_started)
+                with conn.transaction():
+                    lock_started = time.perf_counter_ns() if callback is not None else 0
+                    conn.execute('SELECT pg_advisory_xact_lock(834729152)')
+                    if callback is not None:
+                        callback('pg_primary_advisory_lock_wait', time.perf_counter_ns() - lock_started)
+                    work_started = time.perf_counter_ns() if callback is not None else 0
+                    try:
+                        yield SqlCompat(conn)
+                    finally:
+                        if callback is not None:
+                            callback('pg_primary_locked_execution', time.perf_counter_ns() - work_started)
+        finally:
+            if callback is not None:
+                # Includes connection, queue, transaction commit/rollback, and
+                # context unwinding. Not a separate service latency SLA.
+                callback('pg_primary_tx_total', time.perf_counter_ns() - started)
 
     def seed(self, account, cash, inventory):
         if not isinstance(account,str) or not account.isascii() or not account.isalnum() or len(account)>32:
