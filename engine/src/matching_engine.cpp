@@ -11,14 +11,38 @@ void MatchingEngine::reserve_order_capacity(std::size_t expected_orders) {
     seen_ids_.reserve(expected_orders);
 }
 
+void MatchingEngine::set_order_node_cache_limit(std::size_t max_cached_nodes) {
+    max_cached_nodes_ = max_cached_nodes;
+    // Release surplus cached nodes when lowering the limit.
+    while (recycled_nodes_.size() > max_cached_nodes_) recycled_nodes_.pop_back();
+}
+
+void MatchingEngine::recycle_removed_node(Queue& queue, Queue::iterator position) {
+    if (max_cached_nodes_ && recycled_nodes_.size() < max_cached_nodes_) {
+        recycled_nodes_.splice(recycled_nodes_.end(), queue, position);
+    } else {
+        queue.erase(position);
+    }
+}
+
 void MatchingEngine::add_resting(const NewOrder& order, Quantity remainder) {
     if (order.side == Side::Buy) {
         auto& queue = bids_[order.price];
-        queue.push_back({order.id, remainder});
+        if (recycled_nodes_.empty()) {
+            queue.push_back({order.id, remainder});
+        } else {
+            queue.splice(queue.end(), recycled_nodes_, recycled_nodes_.begin());
+            queue.back() = {order.id, remainder};
+        }
         index_.emplace(order.id, Location{order.side, order.price, std::prev(queue.end())});
     } else {
         auto& queue = asks_[order.price];
-        queue.push_back({order.id, remainder});
+        if (recycled_nodes_.empty()) {
+            queue.push_back({order.id, remainder});
+        } else {
+            queue.splice(queue.end(), recycled_nodes_, recycled_nodes_.begin());
+            queue.back() = {order.id, remainder};
+        }
         index_.emplace(order.id, Location{order.side, order.price, std::prev(queue.end())});
     }
 }
@@ -65,7 +89,7 @@ void MatchingEngine::submit_into(const NewOrder& order, SubmitResult& result) {
             maker.remaining -= matched;
             if (maker.remaining == 0) {
                 index_.erase(maker.id);
-                queue.pop_front();
+                recycle_removed_node(queue, queue.begin());
                 if (queue.empty()) asks_.erase(best);
             }
         }
@@ -81,7 +105,7 @@ void MatchingEngine::submit_into(const NewOrder& order, SubmitResult& result) {
             maker.remaining -= matched;
             if (maker.remaining == 0) {
                 index_.erase(maker.id);
-                queue.pop_front();
+                recycle_removed_node(queue, queue.begin());
                 if (queue.empty()) bids_.erase(best);
             }
         }
@@ -104,12 +128,12 @@ bool MatchingEngine::cancel(OrderId id) {
     if (side == Side::Buy) {
         auto level = bids_.find(price);
         if (level == bids_.end()) throw std::logic_error("missing bid level");
-        level->second.erase(location->second.it);
+        recycle_removed_node(level->second, location->second.it);
         if (level->second.empty()) bids_.erase(level);
     } else {
         auto level = asks_.find(price);
         if (level == asks_.end()) throw std::logic_error("missing ask level");
-        level->second.erase(location->second.it);
+        recycle_removed_node(level->second, location->second.it);
         if (level->second.empty()) asks_.erase(level);
     }
     index_.erase(location);
