@@ -21,3 +21,20 @@ Run `python -m pytest tests/test_portfolio_preview.py -q` to verify read-only ro
 **Do not deploy to Render or another public host yet.** The full trading gateway explicitly blocks public deployments and is unaffected by this preview. Although this isolated app has a smaller attack surface, publishing any new service requires a specific configuration/security review, including host routing, TLS, user tracking, abusive requests and information disclosure, plus a tested staging URL. The requested `tradeloop-olabs123.onrender.com` address has not been provisioned or verified.
 
 CV: use the GitHub repository; do not list the preview as live until a separately approved deployment is actually accessible and checked.
+
+## Portable static preview artifact (new, not deployed)
+
+The alternative `portfolio_preview.export_static` builds **only two files** using the checked-in fictional fixture. The result has **no FastAPI process, order endpoints, database service, JavaScript, WebSockets, or remote assets at runtime**:
+
+```bash
+python -m pip install fastapi==0.115.6
+python -m portfolio_preview.export_static --output dist/portfolio-preview
+# Open dist/portfolio-preview/index.html locally.
+# The "View sanitized fixture JSON" link resolves to snapshot.json.
+```
+
+The builder validates the snapshot, uses a deterministic output, rejects nonempty output directories (preventing accidentally packaging leftover secrets), verifies the original dynamic link is replaced with a relative static link, and checks for active HTML elements and JavaScript/data URLs. A separate regression suite verifies the exact two-file output and deterministic contents.
+
+`.github/workflows/portfolio-preview.yml` runs those checks and uploads `tradeloop-static-preview` as a GitHub Actions **downloadable workflow artifact**, with a 30-day retention. An artifact is **not a public website**. GitHub Pages deployment, Render provisioning, custom domains, server access and production-style request handling have deliberately not been enabled.
+
+This static build reduces the operational attack surface compared with hosting FastAPI, but further review is still necessary before an optional public static publication; in particular, evaluate content disclosure, GitHub Pages visibility, branding/claims, HTTPS and repository policy. No approval to deploy the trading exchange is implied.
