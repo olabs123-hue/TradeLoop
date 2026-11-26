@@ -17,6 +17,11 @@ jobs:
         run: |
           ./build/journal_demo /tmp/tradeloop-ci-journal
           ./build/journal_demo /tmp/tradeloop-ci-journal
+      - name: Verify deterministic JSON event export from journal
+        run: |
+          ./build/journal_events /tmp/tradeloop-ci-journal > /tmp/tradeloop-events1.jsonl
+          python3 -m bridge.publish --journal /tmp/tradeloop-ci-journal --dry-run > /tmp/tradeloop-events2.jsonl
+          python3 -c 'import json; a=[json.loads(x) for x in open("/tmp/tradeloop-events1.jsonl")]; b=[json.loads(x) for x in open("/tmp/tradeloop-events2.jsonl")]; assert a==b and len(a)==4'
       - name: Run synthetic engine-only benchmark (informational)
         run: ./build/engine_benchmark
       - name: Test Kafka bridge without running Kafka (mock producer)

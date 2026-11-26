@@ -4,3 +4,7 @@
 *.obj
 *.exe
 .DS_Store
+
+.venv/
+*.sqlite3
+*.sqlite3-*

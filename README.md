@@ -14,14 +14,14 @@
 
 ## Build / verify without Kafka
 
-\`\`\`bash
+```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 ./build/journal_demo /tmp/tradeloop-demo.journal
 python3 -m bridge.publish --journal /tmp/tradeloop-demo.journal --dry-run
-\`\`\`
+```
 
 ## Try Kafka locally
 
