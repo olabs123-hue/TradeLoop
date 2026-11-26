@@ -46,3 +46,9 @@ These are measurements of two **short, sequentially executed cohorts**, not sust
 **Current original-spec conclusion:** implementation and lab acceptance for the components, replay and the enumerated fault experiments are verified; the unqualified zero-allocation authoritative matching path, stable end-to-end p99 under sustained load, full automatic production disaster recovery, continuously deployed observability, and the Render website remain **not completed**.
 
 **Additional verification:** [GitHub Actions C++ engine run 45866001963](https://github.com/olabs123-hue/TradeLoop/actions/runs/45866001963) passed 5/5 CTest checks including the new 1,000 independently seeded, 40,000-operation reference comparison. The standalone fixed-grid indexed prototype again recorded zero intercepted new/new[] calls on the separate restricted test; this is not a zero-allocation claim for the standard matcher.
+
+## Loopback-only operational monitoring acceptance
+
+`tests/pg_metrics_live.py` now executes after the live bot and replay experiments: it binds the reconciliation exporter to `127.0.0.1`, performs three real HTTP scrapes, requires zero missing fills, missing events, pending outbox entries and invalid ledger fills, checks an actual trading URL is not available, and verifies that a deliberately missing projection returns HTTP 503 with a Prometheus `up 0` metric. Results are written to `pg-monitoring-smoke.json` and must pass the fail-closed acceptance report.
+
+This validates a **running local metrics endpoint**; Grafana dashboards and rule examples exist separately but still are not a hosted continuous operations service.
