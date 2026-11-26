@@ -33,6 +33,7 @@ class Reconciliation:
     missing_fill_ids: int
     extra_fill_ids: int
     invalid_ledger_fills: int
+    mismatched_fill_contents: int
 
 
 def check(dsn: str, projection_schema: str = "tradeloop_primary_projection") -> dict:
@@ -53,7 +54,7 @@ def check(dsn: str, projection_schema: str = "tradeloop_primary_projection") -> 
             mirror_accounts = {
                 row[0]: (row[1], row[2])
                 for row in projected(
-                    "SELECT id,cash,inventory FROM {}.projected_accounts".replace("{}", "{schema}")
+                    "SELECT id,cash,inventory FROM {schema}.projected_accounts"
                 )
             }
             primary_fills = {
@@ -129,13 +130,14 @@ def check(dsn: str, projection_schema: str = "tradeloop_primary_projection") -> 
                 missing_fill_ids=missing_fills,
                 extra_fill_ids=len(mirror_fills.keys() - primary_fills.keys()),
                 invalid_ledger_fills=len(incorrect),
+                mismatched_fill_contents=wrong_fills,
             )
             result.ok = not any((
                 result.pending_publisher_events,
                 result.missing_event_ids,
                 result.extra_event_ids,
                 result.account_mismatches,
-                wrong_fills,
+                result.mismatched_fill_contents,
                 result.missing_fill_ids,
                 result.extra_fill_ids,
                 result.invalid_ledger_fills,
