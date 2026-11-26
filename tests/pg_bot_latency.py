@@ -106,6 +106,10 @@ class StageMetrics:
         "producer_batch_flush",
         "projection_apply_event",
         "consumer_offset_commit",
+        "pg_primary_connection",
+        "pg_primary_advisory_lock_wait",
+        "pg_primary_locked_execution",
+        "pg_primary_tx_total",
     )
 
     def __init__(self):
@@ -243,8 +247,10 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
         conn.execute("CREATE SCHEMA tradeloop_bot_projection")
         conn.execute("SET search_path TO tradeloop_bot_projection")
         install(conn)
-    exchange = PostgresExchange(DSN, MATCHER)
     stages_collector = StageMetrics()
+    exchange = PostgresExchange(
+        DSN, MATCHER, timing_callback=stages_collector.record
+    )
     outbox = TimedOutbox(DSN, stages_collector)
     pending_start = outbox.cursor()
     commit_times = {}
