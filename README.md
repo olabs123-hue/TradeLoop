@@ -74,3 +74,7 @@ Do not publish a running instance while it is unauthenticated. This is a learnin
 [CV evidence and supported claims](docs/CV_EVIDENCE.md) — measurements, their scope and what is not justified yet.
 
 The terminal includes a sandboxed **Test isolated SIGKILL recovery** control that runs actual child-process kills in a temporary database. It never modifies the main demo accounts and does not emulate Kafka/Postgres outages.
+
+## Local invariant audit
+
+`GET /api/invariant-audit` now checks each fill's exact four ledger postings, per-account starting balances versus ledger deltas, reservation totals against open orders, command/order alignment, and missing or unexpected outbox IDs. Tests intentionally tamper with a balanced-looking ledger and confirm detection. This check is **local SQLite only**: it cannot prove Kafka delivery or the PostgreSQL projection is current.

@@ -24,3 +24,7 @@ This is an **educational simulated exchange**, not a production low-latency trad
 - Added an at-least-once Kafka outbox and idempotent PostgreSQL ledger projection, using stable event IDs and consumer offset commits after database transactions.
 
 **Do not claim:** microsecond **end-to-end** latency, zero heap allocations, production exactly-once delivery, PostgreSQL as the authoritative settlement store, external penetration-test security, hosted live URL, complete autonomous chaos recovery or real financial transactions. These are not currently supported.
+
+## Independent invariant audit (subsequent milestone)
+
+`exchangeapp/invariants.py` provides a read-only audit of expected per-fill cash and asset postings, seed balances plus ledger deltas, open order reservations, command records and outbox IDs. Four deliberate-corruption regression tests were added. It is a local authoritative SQLite consistency check **not** an end-to-end delivery, broker outage, or production security guarantee.

@@ -59,6 +59,11 @@ def create_app(db_path=None, matcher=None):
     def chaos_audit():
         from .chaos_audit import run_isolated
         return run_isolated(exchange.binary,3)
+    @app.get('/api/invariant-audit')
+    def invariant_audit():
+        from .invariants import audit
+        return audit(exchange)
+
     @app.get('/api/replay-audit')
     def replay_audit(): return invoke(exchange.replay_audit)
     @app.get('/metrics')
