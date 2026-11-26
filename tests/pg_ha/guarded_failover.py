@@ -76,7 +76,7 @@ def promote() -> None:
     docker("exec", "-T", "-u", "postgres", STANDBY_SERVICE,
            "pg_ctl", "promote", "-D", "/var/lib/postgresql/data", "-w")
     with connect(STANDBY) as conn:
-        if conn.execute("SELECT pg_is_in_recovery()").fetchone()[0]:
+        if conn.execute("SELECT pg_is_in_recovery() AS recovery").fetchone()["recovery"]:
             raise RefusePromotion("Promotion did not establish a writable new primary")
     print("PASS: standby promoted after explicit container fencing")
 
