@@ -70,3 +70,16 @@ The strongest **demonstrated** claims are: integrated C++17 matching + React + F
 ## Versioning and publication
 
 This repository is a **portfolio-grade local engineering demo**, not a production release. No live website URL should be placed on a CV until a specific hosted service is created, security reviewed, and verified. Source repository: https://github.com/olabs123-hue/TradeLoop.
+
+## Verified extension — individual accounts and single-broker outage recovery
+
+- **Opt-in identity mode:** `TRADELOOP_AUTH_DB` enables registration and per-user 8-hour bearer sessions, salted scrypt password hashes, logout, short lockout after repeated failed logins, and account ownership checks on order creation/cancellation. API state and WebSocket data are scoped to each user. The multi-user frontend and `compose.identity.yml` support local demonstration. New accounts receive fixed fictional tokens. The shared-key mode and identity mode cannot be active together.
+- **Limits:** This is an application-layer demo identity store using SQLite even in PostgreSQL-authoritative mode. It has not received an independent security review, database row-level tenant isolation, MFA, robust rate limits, account recovery, incident response testing or TLS deployment. Do not use it for sensitive data or expose it publicly.
+- **Broker interruption drill:** The integration workflow now stops the **single-node** Redpanda container, verifies no unacknowledged outbox event advances its PostgreSQL cursor, restarts the broker, and reconciles a fresh PostgreSQL projection to every committed primary event and account balance. The verified CI run is linked from the repository Actions page.
+- **Limits:** One broker being restarted is not three-broker quorum failover, partition tolerance, network fault injection or a bounded RTO/RPO guarantee.
+
+### Updated release decision
+
+**Portfolio demonstration: APPROVED for local, fictional-money evaluation only.**
+
+**Public internet deployment: NOT APPROVED.** Before reconsidering, provision independently audited per-account authorization, strong TLS/session management, secrets rotation, restricted admin functions, rate limits and abuse monitoring; add automated backups and restore drills, multi-node broker/DB failover and documented recovery objectives. A successful GitHub Actions run does not constitute a penetration test or approval for real-money use.

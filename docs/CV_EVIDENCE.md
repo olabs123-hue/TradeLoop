@@ -32,3 +32,9 @@ This is an **educational simulated exchange**, not a production low-latency trad
 ## Experimental PostgreSQL primary evidence
 
 `tests/test_postgres_primary.py` verifies PostgreSQL atomic command admission, reservations, fills, ledger balance, deterministic fresh-DB replay after rolled-back admissions, two actual precommit SIGKILL cases, and at-least-once publisher behavior with a live Redpanda topic. The PostgreSQL primary is opt-in and does not replace the default SQLite demo. This remains a single-node, global-advisory-lock simulator with an in-memory C++ subprocess replay per request, not a production HFT system.
+
+## Authentication and broker-restart regression (Nov 26, 2026)
+
+Individual-user sessions, scrypt password verification, account-owned order submission/cancellation, restricted REST and WebSocket disclosure, and login throttling are tested in `tests/test_identity.py`. The local UI can register and sign in; these are **demo-level controls**, not audited production access controls.
+
+`tests/broker_restart_recovery.py` runs in real Redpanda/PostgreSQL CI. It stops Redpanda, verifies failed publisher delivery cannot advance the cursor or change the primary ledger, restarts the broker, then reconstructs a clean projection and compares account balances. **Do not** claim multi-node failover or recovery-time SLOs.
