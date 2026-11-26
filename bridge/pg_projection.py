@@ -6,6 +6,7 @@ Kafka delivery is at-least-once; commits happen AFTER the PG transaction.
 """
 from __future__ import annotations
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -36,7 +37,8 @@ CREATE TABLE IF NOT EXISTS projected_ledger(
 );
 CREATE TABLE IF NOT EXISTS processed_events(
     stable_id TEXT PRIMARY KEY,
-    kind TEXT NOT NULL
+    kind TEXT NOT NULL,
+    payload_hash TEXT
 );
 '''
 
@@ -46,6 +48,7 @@ def install(conn):
     with conn.transaction():
         for statement in SCHEMA.split(';'):
             if statement.strip():conn.execute(statement)
+        conn.execute('ALTER TABLE processed_events ADD COLUMN IF NOT EXISTS payload_hash TEXT')
 
 def apply_event(conn,event:dict)->bool:
     if event.get('schema_version')!=1 or not isinstance(event.get('event_id'),str):
@@ -55,9 +58,21 @@ def apply_event(conn,event:dict)->bool:
         raise ProjectionError('invalid event payload')
     if kind not in {'AccountSeeded','OrderPlaced','OrderCanceled','FillSettled'}:
         raise ProjectionError('unknown event kind')
+    canonical=json.dumps({'schema_version':1,'event_id':event_id,'kind':kind,'payload':p},
+                         sort_keys=True,separators=(',',':'),ensure_ascii=True)
+    fingerprint=hashlib.sha256(canonical.encode('utf-8')).hexdigest()
     with conn.transaction():
-        inserted=conn.execute('INSERT INTO processed_events(stable_id,kind) VALUES(%s,%s) ON CONFLICT DO NOTHING RETURNING stable_id',(event_id,kind)).fetchone()
-        if inserted is None:return False
+        inserted=conn.execute(
+            'INSERT INTO processed_events(stable_id,kind,payload_hash) VALUES(%s,%s,%s) '
+            'ON CONFLICT DO NOTHING RETURNING stable_id',
+            (event_id,kind,fingerprint)).fetchone()
+        if inserted is None:
+            original=conn.execute(
+                'SELECT kind,payload_hash FROM processed_events WHERE stable_id=%s',
+                (event_id,)).fetchone()
+            if original is None or original[0]!=kind or original[1]!=fingerprint:
+                raise ProjectionError('duplicate event ID with changed payload or missing fingerprint')
+            return False
         if kind=='AccountSeeded':
             account=p['account'];cash=p['cash'];units=p['inventory']
             if not isinstance(account,str) or not isinstance(cash,int) or not isinstance(units,int) or min(cash,units)<0:

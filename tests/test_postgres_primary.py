@@ -114,11 +114,36 @@ def test_postgres_authoritative_settlement_replay_and_concurrency():
             install(conn)
             assert all(apply_event(conn,e) for e in received)
             assert all(apply_event(conn,e) is False for e in received)
+            import copy
+            from bridge.pg_projection import ProjectionError
+            mutant=copy.deepcopy(next(e for e in received if e['kind']=='FillSettled'))
+            mutant['payload']['quantity']+=1
+            with pytest.raises(ProjectionError,match='changed payload'):
+                apply_event(conn,mutant)
             report=verify(conn)
             assert report['balanced']
             assert report['fills']==len(x.state()['fills'])
             projected=conn.execute('SELECT id,cash,inventory FROM projected_accounts ORDER BY id').fetchall()
             primary=x.state()['accounts']
             assert projected==[(a['id'],a['cash'],a['inventory']) for a in primary]
+        # Redelivery after cursor loss: no double posting to projection.
+        with psycopg.connect(x.dsn,autocommit=True) as admin_conn:
+            admin_conn.execute("UPDATE pg_publisher_cursor SET event_id=0 WHERE name='kafka'")
+        assert outbox.run_once(publisher,max_events=1000)==count
+        duplicates=[]
+        deadline=time.time()+35
+        while len(duplicates)<count and time.time()<deadline:
+            msg=consumer.poll(1)
+            if msg is None: continue
+            assert not msg.error(),str(msg.error())
+            duplicates.append(json.loads(msg.value()))
+            consumer.commit(message=msg,asynchronous=False)
+        assert len(duplicates)==count
+        with psycopg.connect(x.dsn,autocommit=True) as check:
+            check.execute('SET search_path TO tradeloop_primary_projection')
+            assert all(apply_event(check,e) is False for e in duplicates)
+            actual=check.execute('SELECT id,cash,inventory FROM projected_accounts ORDER BY id').fetchall()
+            assert actual==[(a['id'],a['cash'],a['inventory']) for a in x.state()['accounts']]
+        assert outbox.pending()==[]
     finally:
         consumer.close()
