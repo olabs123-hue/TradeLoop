@@ -39,3 +39,7 @@ The alternative executable now also supports `--profile-matching`. It reads the 
 The matching duration times each `submit_into` call (including timer-call overhead), **excluding** stdin tokenization, request serialization, cancellations, stdout, API, Kafka and PostgreSQL. Throughput is `accepted + rejected submissions` divided by the sum of individually timed submission durations, not total process wall-clock time or end-to-end order processing throughput. The same 20,000-submit / 5,000-cancellation synthetic workload is verified in CI; results depend on the runner and are not a production latency guarantee.
 
 This supplies a coherent **single bounded matching-path** p99, throughput and intercepted-allocation measurement, instead of combining the unrestricted engine's throughput with the bounded prototype's memory measurements. Do **not** transplant the bounded numbers to the default matcher or full trading platform.
+
+## Machine-readable same-path CI evidence
+
+The C++ profiling workflow runs `python -m benchmarks.bounded_session_profile --binary build/bounded_matching_session` and uploads `artifacts/bounded-session-profile.json`. This ensures **the p99, calls/sec, and intercepted new/new[] count refer to one opt-in bounded command matching executable and one 20,000-order/5,000-cancel synthetic experiment**. The JSON explicitly records the benchmark's instrumentation and what is excluded. Repeated CI runs are still required before quoting a representative p99 rather than a single-sample measurement.
