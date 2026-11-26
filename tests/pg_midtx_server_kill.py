@@ -52,7 +52,7 @@ def run():
     baseline_fills = len(x.state()["fills"])
     proc = subprocess.Popen([sys.executable,"-m","tests.pg_midtx_server_kill","child"],
                             stdout=subprocess.PIPE, stderr=None, text=True, bufsize=1)
-    stopped = False
+    kill_attempted = False
     started = None
     try:
         ready, _, _ = select.select([proc.stdout], [], [], 30)
@@ -63,13 +63,13 @@ def run():
             raise AssertionError("unexpected child marker: " + marker)
         started = time.monotonic()
         # Unlike graceful stop, SIGKILL interrupts the DB with a write transaction open.
+        kill_attempted = True
         subprocess.run(COMPOSE+["kill","-s","SIGKILL","postgres"], check=True, timeout=40)
-        stopped = True
     finally:
         if proc.poll() is None:
             proc.kill()
         proc.wait(timeout=10)
-        if stopped:
+        if kill_attempted:
             subprocess.run(COMPOSE+["up","-d","postgres"], check=True, timeout=60)
     deadline = time.monotonic() + 45
     while True:
