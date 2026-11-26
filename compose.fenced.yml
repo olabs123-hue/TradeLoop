@@ -1,0 +1,17 @@
+# Run with compose.demo.yml; isolated warm-matching demo database.
+services:
+  fenced-demo:
+    build:
+      context: .
+      dockerfile: Dockerfile.demo
+    command: ["uvicorn", "exchangeapp.api_fenced:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8012:8000"
+    volumes:
+      - fenced_demo_data:/data
+    environment:
+      TRADELOOP_MATCHER: /app/build/matching_session
+      TRADELOOP_DB: /data/fenced-simulation.sqlite3
+    restart: unless-stopped
+volumes:
+  fenced_demo_data:

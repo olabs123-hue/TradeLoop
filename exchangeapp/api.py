@@ -37,13 +37,18 @@ class PlaceOrder(BaseModel):
     price: int = Field(gt=0)
     quantity: int = Field(gt=0)
 
-def create_app(db_path=None, matcher=None, pg_dsn=None):
+def create_app(db_path=None, matcher=None, pg_dsn=None, fenced_matcher=False):
     if os.environ.get('TRADELOOP_PUBLIC_DEPLOYMENT','').lower() in ('1','true','yes','on'):
         raise RuntimeError('TradeLoop public deployment is not approved; local-only simulator')
     app=FastAPI(title='TradeLoop — Fictional Trading Demo',version='0.5.0')
+    if pg_dsn and fenced_matcher:
+        raise RuntimeError('Fenced SQLite matching cannot be combined with PostgreSQL primary')
     if pg_dsn:
         from .pg_core import PostgresExchange
         exchange=PostgresExchange(pg_dsn,matcher)
+    elif fenced_matcher:
+        from .fenced_sqlite import FencedSQLiteExchange
+        exchange=FencedSQLiteExchange(db_path or os.getenv('TRADELOOP_DB','tradeloop-demo.sqlite3'),matcher)
     else:
         exchange=Exchange(db_path or os.getenv('TRADELOOP_DB','tradeloop-demo.sqlite3'),matcher)
     app.state.exchange=exchange
@@ -115,7 +120,7 @@ def create_app(db_path=None, matcher=None, pg_dsn=None):
         return request.state.identity
 
     @app.get('/api/health')
-    def health(): return {'status':'ok','mode':'simulation-only','matching_engine':'C++17','settlement':'postgres-simulation' if pg_dsn else 'sqlite-demo','authenticated':bool(demo_token or identity),'multi_user_mode':bool(identity),'security_scope':'opt-in identity with account isolation' if identity else 'shared demo key; not per-account isolation'}
+    def health(): return {'status':'ok','mode':'simulation-only','matching_engine':'C++17','fenced_local_warm_matcher':fenced_matcher,'settlement':'postgres-simulation' if pg_dsn else 'sqlite-demo','authenticated':bool(demo_token or identity),'multi_user_mode':bool(identity),'security_scope':'opt-in identity with account isolation' if identity else 'shared demo key; not per-account isolation'}
     @app.post('/api/accounts',status_code=201)
     def account(x:AccountCreate): return invoke(exchange.seed,x.account,x.cash,x.inventory)
     @app.post('/api/orders',status_code=201)
