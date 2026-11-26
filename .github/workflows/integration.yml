@@ -103,6 +103,18 @@ jobs:
           name: pg-consumer-kill-${{ github.run_id }}
           path: benchmark-results/consumer-kill.json
           if-no-files-found: ignore
+      - name: Kill PostgreSQL server after an uncommitted simulated trade write
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+        run: python -m tests.pg_midtx_server_kill
+      - name: Preserve mid-transaction PostgreSQL crash and retry evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pg-midtx-sigkill-${{ github.run_id }}
+          path: benchmark-results/pg-midtransaction-crash.json
+          if-no-files-found: ignore
       - name: Restart disposable PostgreSQL container across three settled-trade cycles
         env:
           TRADELOOP_DISPOSABLE_INTEGRATION: '1'
