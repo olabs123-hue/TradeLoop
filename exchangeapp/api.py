@@ -1,0 +1,73 @@
+"""Live local-only TradeLoop API; deliberately unauthenticated simulation."""
+import asyncio
+import os
+from fastapi import FastAPI, HTTPException, WebSocket
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
+from typing import Literal
+from .core import Exchange, TradingError
+
+class AccountCreate(BaseModel):
+    account: str = Field(pattern=r'^[A-Za-z0-9]{1,32}$')
+    cash: int = Field(ge=0,lt=2**54)
+    inventory: int = Field(ge=0,lt=2**54)
+class PlaceOrder(BaseModel):
+    account: str
+    request_key: str = Field(min_length=1,max_length=100)
+    side: Literal['buy','sell']
+    price: int = Field(gt=0)
+    quantity: int = Field(gt=0)
+
+def create_app(db_path=None, matcher=None):
+    app=FastAPI(title='TradeLoop — Fictional Trading Demo',version='0.5.0')
+    exchange=Exchange(db_path or os.getenv('TRADELOOP_DB','tradeloop-demo.sqlite3'),matcher)
+    app.state.exchange=exchange
+    def invoke(fn,*args):
+        try: return fn(*args)
+        except TradingError as exc: raise HTTPException(status_code=exc.status,detail=str(exc)) from exc
+
+    @app.get('/api/health')
+    def health(): return {'status':'ok','mode':'simulation-only','matching_engine':'C++17','settlement':'sqlite-demo','authenticated':False}
+    @app.post('/api/accounts',status_code=201)
+    def account(x:AccountCreate): return invoke(exchange.seed,x.account,x.cash,x.inventory)
+    @app.post('/api/orders',status_code=201)
+    def order(x:PlaceOrder): return invoke(exchange.place,x.account,x.request_key,x.side,x.price,x.quantity)
+    @app.post('/api/orders/{order_id}/cancel')
+    def cancel(order_id:int, account:str): return invoke(exchange.cancel,account,order_id)
+    @app.get('/api/replay-audit')
+    def replay_audit(): return invoke(exchange.replay_audit)
+    @app.get('/metrics')
+    def metrics():
+        from fastapi.responses import PlainTextResponse
+        x=exchange.state()
+        data=f'''# TYPE tradeloop_demo_fills_total gauge\ntradeloop_demo_fills_total {len(x["fills"])}\n# TYPE tradeloop_demo_open_orders gauge\ntradeloop_demo_open_orders {sum(o["status"]=="open" for o in x["orders"])}\n# TYPE tradeloop_demo_events_total gauge\ntradeloop_demo_events_total {len(x["events"])}\n'''
+        return PlainTextResponse(data,media_type='text/plain; version=0.0.4')
+    @app.get('/api/state')
+    def state(): return invoke(exchange.state)
+    @app.websocket('/ws/state')
+    async def websocket(ws:WebSocket):
+        await ws.accept()
+        previous=None
+        try:
+            while True:
+                current=exchange.state()
+                if current['state_hash']!=previous:
+                    await ws.send_json(current)
+                    previous=current['state_hash']
+                await asyncio.sleep(0.35)
+        except Exception:
+            await ws.close()
+    @app.get('/')
+    def index():
+        from pathlib import Path
+        index=Path(__file__).resolve().parent.parent/'frontend'/'dist'/'index.html'
+        if index.exists(): return HTMLResponse(index.read_text())
+        return {'message':'TradeLoop simulation API; build React frontend in frontend/, then see /docs'}
+    from fastapi.staticfiles import StaticFiles
+    from pathlib import Path
+    dist=Path(__file__).resolve().parent.parent/'frontend'/'dist'
+    if dist.exists(): app.mount('/assets',StaticFiles(directory=str(dist/'assets')),name='assets')
+    return app
+
+# Startup for local development: compiled matcher must exist.
+app=create_app()

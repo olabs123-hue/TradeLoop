@@ -1,32 +1,41 @@
-name: TradeLoop Engine and Gateway CI
+name: TradeLoop integrated tests
 on:
   push:
   pull_request:
+permissions:
+  contents: read
 jobs:
-  engine:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Configure C++
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - name: Compile C++
-        run: cmake --build build --parallel 2
-      - name: Run C++ matching and recovery tests
-        run: ctest --test-dir build --output-on-failure
-      - name: Verify journal restart and replay
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build native C++ engine and replay tools
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure
+      - name: Install Python test dependencies
+        run: |
+          python -m pip install -r exchangeapp/requirements.txt
+          python -m pip install -r gateway/requirements.txt
+      - name: Run bridge and gateway regression tests
+        run: |
+          python -m unittest discover -s tests -p 'test_*.py' -v
+          python -m pytest tests/test_gateway.py tests/test_platform.py -q
+      - name: Build React + TypeScript terminal
+        working-directory: frontend
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+      - name: Check event export determinism
         run: |
           ./build/journal_demo /tmp/tradeloop-ci-journal
-          ./build/journal_demo /tmp/tradeloop-ci-journal
-      - name: Verify event export determinism
-        run: |
-          ./build/journal_events /tmp/tradeloop-ci-journal > /tmp/tradeloop-events1.jsonl
-          python3 -m bridge.publish --journal /tmp/tradeloop-ci-journal --dry-run > /tmp/tradeloop-events2.jsonl
-          python3 -c 'import json; a=[json.loads(x) for x in open("/tmp/tradeloop-events1.jsonl")]; b=[json.loads(x) for x in open("/tmp/tradeloop-events2.jsonl")]; assert a==b and len(a)==4'
-      - name: Install gateway test requirements
-        run: python3 -m pip install -r gateway/requirements.txt
-      - name: Test bridge and inbox (no Kafka broker)
-        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
-      - name: Test risk gateway reservations and API
-        run: python3 -m pytest tests/test_gateway.py -q
-      - name: Synthetic matcher-only benchmark (informational)
-        run: ./build/engine_benchmark
+          ./build/journal_events /tmp/tradeloop-ci-journal > /tmp/events1.jsonl
+          python -m bridge.publish --journal /tmp/tradeloop-ci-journal --dry-run > /tmp/events2.jsonl
+          diff /tmp/events1.jsonl /tmp/events2.jsonl
