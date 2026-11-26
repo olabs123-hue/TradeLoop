@@ -22,10 +22,10 @@ jobs:
           ./build/journal_events /tmp/tradeloop-ci-journal > /tmp/tradeloop-events1.jsonl
           python3 -m bridge.publish --journal /tmp/tradeloop-ci-journal --dry-run > /tmp/tradeloop-events2.jsonl
           python3 -c 'import json; a=[json.loads(x) for x in open("/tmp/tradeloop-events1.jsonl")]; b=[json.loads(x) for x in open("/tmp/tradeloop-events2.jsonl")]; assert a==b and len(a)==4'
-      - name: Test bridge and inbox (no Kafka broker)
-        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
       - name: Install gateway test requirements
         run: python3 -m pip install -r gateway/requirements.txt
+      - name: Test bridge and inbox (no Kafka broker)
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
       - name: Test risk gateway reservations and API
         run: python3 -m pytest tests/test_gateway.py -q
       - name: Synthetic matcher-only benchmark (informational)
