@@ -44,6 +44,20 @@ jobs:
           TRADELOOP_INTEGRATION: '1'
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
         run: python -m pytest tests/test_postgres_primary.py -q -s
+      - name: Benchmark concurrent simulated bots through Kafka projection
+        env:
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+          KAFKA_BOOTSTRAP: 'localhost:9092'
+        run: |
+          mkdir -p benchmark-results
+          python -m tests.pg_bot_latency --bots 4 --trades-per-bot 8 --output benchmark-results/pg-bot-lag.json
+      - name: Upload bot latency and accounting evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pg-bot-lag-${{ github.run_id }}
+          path: benchmark-results/pg-bot-lag.json
+          if-no-files-found: ignore
       - name: Prepare committed orders for broker-outage drill
         env:
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
