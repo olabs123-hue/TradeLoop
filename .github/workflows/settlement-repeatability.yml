@@ -5,6 +5,7 @@ on:
       - 'tests/pg_bot_repeatability.py'
       - 'tests/test_pg_bot_repeatability.py'
       - 'tests/pg_bot_latency.py'
+      - 'exchangeapp/pg_outbox.py'
       - '.github/workflows/settlement-repeatability.yml'
   push:
     branches: [main]
@@ -12,6 +13,7 @@ on:
       - 'tests/pg_bot_repeatability.py'
       - 'tests/test_pg_bot_repeatability.py'
       - 'tests/pg_bot_latency.py'
+      - 'exchangeapp/pg_outbox.py'
       - '.github/workflows/settlement-repeatability.yml'
   workflow_dispatch:
 permissions:

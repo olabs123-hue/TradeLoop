@@ -42,27 +42,68 @@ class PgOutbox:
                     db.execute("UPDATE pg_publisher_cursor SET event_id=%s WHERE name='kafka'",(event_id,))
 
     def run_once(self, producer, topic=TOPIC, max_events=100):
-        processed=0
-        for event in self.pending(max_events):
-            failed=[]
-            delivered=[False]
-            def callback(error,message):
-                if error is not None:failed.append(str(error))
-                else:delivered[0]=True
-            envelope={
-                'schema_version':1,
-                'event_id':event['stable_id'],
-                'kind':event['kind'],
-                'payload':json.loads(event['payload']),
+        """Batch Kafka publishes; acknowledge only a contiguous confirmed prefix.
+
+        All event records are produced with the same key to a single ordered
+        Kafka partition. A callback marks each ACK outcome independently;
+        database cursor advancement only follows adjacent successful ACKs.
+        A later ACK never allows skipping an earlier failed or unknown record.
+        Redelivery of already-published suffix events is expected and safe
+        because projection writes use stable event-ID deduplication.
+        """
+        events = self.pending(max_events)
+        if not events:
+            return 0
+        results = [{"delivered": False, "failed": False} for _ in events]
+        queued = 0
+        enqueue_failure = None
+        for i, event in enumerate(events):
+            def callback(error, message, index=i):
+                if error is not None:
+                    results[index]["failed"] = True
+                else:
+                    results[index]["delivered"] = True
+            envelope = {
+                'schema_version': 1,
+                'event_id': event['stable_id'],
+                'kind': event['kind'],
+                'payload': json.loads(event['payload']),
             }
-            producer.produce(topic,key=b'SIM-USD',value=json.dumps(
-                envelope,sort_keys=True,separators=(',',':')).encode(),on_delivery=callback)
-            producer.poll(0)
-            if producer.flush(30)!=0 or failed or not delivered[0]:
-                raise RuntimeError('broker did not acknowledge event; cursor preserved')
-            self.ack(event['id'])
-            processed+=1
-        return processed
+            try:
+                producer.produce(
+                    topic,
+                    key=b'SIM-USD',
+                    value=json.dumps(
+                        envelope, sort_keys=True, separators=(',', ':')
+                    ).encode(),
+                    on_delivery=callback,
+                )
+                queued += 1
+                producer.poll(0)
+            except Exception as exc:
+                enqueue_failure = exc
+                break
+
+        # Do not ACK any event whose delivery is unknown, including broker
+        # timeout or producer failures. Flushing is intentionally performed
+        # once per bounded batch, rather than after every individual event.
+        outstanding = producer.flush(30)
+        prefix = 0
+        for result in results[:queued]:
+            if result["failed"] or not result["delivered"]:
+                break
+            prefix += 1
+        if prefix:
+            self.ack(events[prefix - 1]['id'])
+        if enqueue_failure is not None:
+            raise RuntimeError(
+                'Kafka enqueue failed; only contiguous ACKed prefix committed'
+            ) from enqueue_failure
+        if outstanding or prefix != len(events):
+            raise RuntimeError(
+                'Kafka batch not fully acknowledged; unconfirmed suffix will retry'
+            )
+        return len(events)
 
 def main():
     from confluent_kafka import Producer
