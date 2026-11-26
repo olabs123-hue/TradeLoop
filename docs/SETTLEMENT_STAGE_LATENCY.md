@@ -130,3 +130,18 @@ The disposable broker/database workflow now runs an **A–B–B–A** experiment
 The ABBA ordering attempts to reduce **linear** runner warmup/order bias. It is not random assignment, does not eliminate CI noise, is not blinded, and is too small to prove statistical significance. The report includes both modes' per-round primary connection p50/p99, advisory-lock wait, locked execution and total transaction times, as well as **separate** end-to-end projected-fill p99 values. It may suggest whether connection reuse reduces connection checkout overhead without implying matching or ledger changes.
 
 One GitHub Actions execution with these four cohorts does **not** prove sustained settlement performance, a causal low-latency speedup, production traffic scale, or a formal SLO. The experiment continues to gate on correctness, not on choosing a winner.
+
+## ABBA comparison — verified 26 November 2026
+
+[GitHub Actions run 45884785740](https://github.com/olabs123-hue/TradeLoop/actions/runs/45884785740) passed the 4-cohort same-run pooled-versus-unpooled experiment. All **128/128 fictional fills reconciled** after clean historical replay before each timed cohort:
+
+| ABBA run | PG mode | End-to-end projected-fill p99 | PostgreSQL connection/checkout p50 |
+|---|---|---:|---:|
+| 1 | Unpooled | 39.608 ms | 7.630 ms |
+| 2 | Pooled | 20.238 ms | 0.009 ms |
+| 3 | Pooled | 17.322 ms | 0.010 ms |
+| 4 | Unpooled | 36.313 ms | 7.859 ms |
+
+Median of per-run connection/checkout p50: **7.745 ms unpooled versus 0.0095 ms pooled**, a difference of **7.7355 ms** using raw values (stored rounded as **7.736 ms**). The median of per-run settlement p99: **37.961 ms unpooled versus 18.780 ms pooled**. Both pooled settlement values were lower in this one controlled CI execution, **but there were only two short runs per mode**, no random assignment, no replicated hosts and no controlled sustained arrival distribution. This does **not** establish statistically significant improvement, general SLO or production throughput. The single global PostgreSQL advisory lock and exact ledger behavior remain unchanged.
+
+[Integrated application run 45884786074](https://github.com/olabs123-hue/TradeLoop/actions/runs/45884786074) and [deployment security gate 45884785758](https://github.com/olabs123-hue/TradeLoop/actions/runs/45884785758) also passed. Default unpooled trading path remains unchanged.
