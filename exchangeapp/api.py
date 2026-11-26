@@ -111,7 +111,7 @@ def create_app(db_path=None, matcher=None, pg_dsn=None):
         return request.state.identity
 
     @app.get('/api/health')
-    def health(): return {'status':'ok','mode':'simulation-only','matching_engine':'C++17','settlement':'postgres-simulation' if pg_dsn else 'sqlite-demo','authenticated':bool(demo_token or identity),'security_scope':'opt-in identity with account isolation' if identity else 'shared demo key; not per-account isolation'}
+    def health(): return {'status':'ok','mode':'simulation-only','matching_engine':'C++17','settlement':'postgres-simulation' if pg_dsn else 'sqlite-demo','authenticated':bool(demo_token or identity),'multi_user_mode':bool(identity),'security_scope':'opt-in identity with account isolation' if identity else 'shared demo key; not per-account isolation'}
     @app.post('/api/accounts',status_code=201)
     def account(x:AccountCreate): return invoke(exchange.seed,x.account,x.cash,x.inventory)
     @app.post('/api/orders',status_code=201)
