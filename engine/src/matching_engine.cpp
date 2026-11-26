@@ -25,17 +25,28 @@ void MatchingEngine::add_resting(const NewOrder& order, Quantity remainder) {
 
 SubmitResult MatchingEngine::submit(const NewOrder& order) {
     SubmitResult result;
+    submit_into(order, result);
+    return result;
+}
+
+void MatchingEngine::submit_into(const NewOrder& order, SubmitResult& result) {
+    result.status = OrderStatus::Rejected;
+    result.reason.clear();
+    result.filled = 0;
+    result.resting = 0;
+    result.canceled = 0;
+    result.trades.clear();
     if (order.id == 0 || order.quantity == 0) {
         result.reason = "order ID and quantity must be positive";
-        return result;
+        return;
     }
     if (order.type == OrderType::Limit && order.price <= 0) {
         result.reason = "limit order price must be positive";
-        return result;
+        return;
     }
     if (seen_ids_.find(order.id) != seen_ids_.end()) {
         result.reason = "duplicate order ID";
-        return result;
+        return;
     }
     // In the future gateway, risk checks and durable command admission happen before calling submit.
     seen_ids_.insert(order.id);
@@ -82,7 +93,7 @@ SubmitResult MatchingEngine::submit(const NewOrder& order) {
     } else {
         result.canceled = remaining; // market orders are immediate-or-cancel
     }
-    return result;
+    return;
 }
 
 bool MatchingEngine::cancel(OrderId id) {
