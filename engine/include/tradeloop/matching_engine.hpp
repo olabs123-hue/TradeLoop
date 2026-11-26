@@ -58,6 +58,9 @@ public:
     // Optional capacity hint for a known workload; never changes matching semantics.
     // Reserve before the timed workload, not during latency measurement.
     void reserve_order_capacity(std::size_t expected_orders);
+    // Opt-in bounded cache of removed FIFO list nodes; disabled by default.
+    // Call before submitting orders; single-writer engine only.
+    void set_order_node_cache_limit(std::size_t max_cached_nodes);
     SubmitResult submit(const NewOrder& order);
     // Reuse an existing result's trade-vector capacity across submissions.
     // The result is overwritten (including on rejection); do not share it across threads.
@@ -84,11 +87,14 @@ private:
 
     BidBook bids_;
     AskBook asks_;
+    Queue recycled_nodes_;
+    std::size_t max_cached_nodes_{0};
     std::unordered_map<OrderId, Location> index_;
     std::unordered_set<OrderId> seen_ids_; // IDs cannot be reused, even after a fill/cancel
     std::uint64_t next_trade_id_{1};
 
     void add_resting(const NewOrder& order, Quantity remainder);
+    void recycle_removed_node(Queue& queue, Queue::iterator position);
 };
 
 } // namespace tradeloop
