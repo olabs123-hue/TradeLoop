@@ -42,3 +42,7 @@ Individual-user sessions, scrypt password verification, account-owned order subm
 ## Isolated Kafka quorum-leader failover
 
 A distinct three-broker Redpanda CI workflow [45843091351](https://github.com/olabs123-hue/TradeLoop/actions/runs/45843091351) verified RF=3, ISR=3 before failure, stopped the elected leader, published 15 events after new leader election, and consumed all 30 original+post-failover IDs. This is **broker-level** failover evidence, not multi-node PostgreSQL, full TradeLoop service HA, or an RTO guarantee.
+
+## Controlled PostgreSQL promotion and disaster-recovery rehearsal
+
+GitHub Actions [45844377526](https://github.com/olabs123-hue/TradeLoop/actions/runs/45844377526) successfully validated a read-only PostgreSQL 16 streaming replica with identical trading ledger state, explicit primary shutdown, manual standby promotion, a new settled trade and replay audit, and a logical dump/restore into a second database with another successful simulated trade. This evidence supports **manual database recovery and logical restoration in a local lab only**. It does not support claims of automatic failover, zero downtime, zero data loss under unplanned crashes, or service-level HA.

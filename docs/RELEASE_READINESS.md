@@ -91,3 +91,21 @@ An isolated `compose.kafka-quorum.yml` cluster creates three Redpanda brokers. `
 GitHub Actions run [45843091351](https://github.com/olabs123-hue/TradeLoop/actions/runs/45843091351) passed. The log identified `redpanda-1` as the stopped leader. This establishes one-broker-failure Kafka quorum behavior **only in an isolated local three-node CI environment**. It does not make the live TradeLoop PostgreSQL deployment highly available. No database failover, multi-AZ reliability, partition testing, measurable recovery SLO, rolling upgrades or secure Internet deployment was verified.
 
 To reproduce on a disposable machine: `docker compose -f compose.kafka-quorum.yml up -d`, `python -m tests.quorum_failover prepare`, stop the printed `STOP_SERVICE` using Docker Compose, then `python -m tests.quorum_failover verify`. Tear down with `docker compose -f compose.kafka-quorum.yml down -v` (deletes lab volumes). Do not run against real data.
+
+## PostgreSQL streaming standby, controlled promotion and restore test
+
+In a separate **disposable two-container PostgreSQL 16 test lab**, `compose.pg-ha-lab.yml` and `tests/postgres_standby_drill.py` perform the following:
+
+1. Write simulated orders, a fill, reservations, ledger postings and outbox events on a PostgreSQL primary.
+2. Wait for the read-only streaming standby to contain the exact same committed rows and verify it rejects writes.
+3. Explicitly **stop/fence the old primary**, then promote the standby using `pg_ctl promote`.
+4. Reconnect the test client to the new primary, validate matching ledger state and submit a new simulated trade, followed by invariant and replay audits.
+5. Create a `pg_dump -Fc` snapshot of the promoted database, restore to a new database using `pg_restore`, compare every authoritative table and submit one additional trade on the restored copy.
+
+Verified in [PostgreSQL HA and restore CI run 45844377526](https://github.com/olabs123-hue/TradeLoop/actions/runs/45844377526).
+
+**This is a controlled, manually orchestrated demonstration** rather than continuous HA. There is no automatic primary failure detection, safe fencing controller, virtual service address, replica election, coordinated client reconnect, third-node quorum, WAL archiving/PITR, multi-region disaster recovery, or validated RTO/RPO. The former primary is not automatically rejoined. **Never promote a standby before isolating the original writer**: split-brain can corrupt the integrity assumptions underlying the simulator.
+
+The two-container lab is independent of the single-PostgreSQL TradeLoop production-like simulation. It does not mean the normal `compose.full.yml` services are configured for high availability.
+
+Official PostgreSQL references: [pg_basebackup](https://www.postgresql.org/docs/16/app-pgbasebackup.html), [standby and failover](https://www.postgresql.org/docs/16/warm-standby-failover.html).
