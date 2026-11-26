@@ -78,10 +78,10 @@ static Sample benchmark(std::size_t n, std::uint64_t seed, bool reserve_orders, 
         const auto calls = allocation_calls.load(std::memory_order_relaxed) - before_count;
         total_allocations += calls;
         orders_with_allocations += calls != 0;
-        trades += result.trades.size();
+        trades += result_buffer.trades.size();
         latency_us.push_back(
             std::chrono::duration<double, std::micro>(after - before).count());
-        if (result.status != OrderStatus::Accepted)
+        if (result_buffer.status != OrderStatus::Accepted)
             throw std::runtime_error("unexpected rejected generated order");
     }
     const auto batch_end = Clock::now();
