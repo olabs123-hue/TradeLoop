@@ -34,11 +34,29 @@ def percentile(samples, fraction):
     return data[max(0, int((len(data) - 1) * fraction))]
 
 
-def run(bots=4, trades_per_bot=8, timeout=120):
+def summarize_lags_ms(commit_times, observed_times, pairs):
+    """Keep pre-response projection observations distinct from positive lag."""
+    raw = [(observed_times[k] - commit_times[k]) / 1e6 for k in pairs]
+    valid = [v for v in raw if v >= 0]
+    if not valid:
+        raise ValueError("no nonnegative timing samples")
+    return {
+        "valid_nonnegative_lag_samples": len(valid),
+        "pre_response_projected_samples": len(raw) - len(valid),
+        "p50_ms": round(statistics.median(valid), 3),
+        "p95_ms": round(percentile(valid, .95), 3),
+        "p99_ms": round(percentile(valid, .99), 3),
+        "max_ms": round(max(valid), 3),
+    }
+
+
+def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
     if not DSN:
         raise RuntimeError("requires TRADELOOP_PG_DSN for disposable integration database")
     if os.environ.get("TRADELOOP_DISPOSABLE_INTEGRATION") != "1":
         raise RuntimeError("refusing destructive schema setup outside disposable CI")
+    if not bot_prefix.isascii() or not bot_prefix.isalnum() or len(bot_prefix) > 16:
+        raise ValueError("bot prefix must be short ASCII letters/digits")
     if not 1 <= bots <= 8 or not 1 <= trades_per_bot <= 20:
         raise ValueError("bots must be 1..8; trades per bot 1..20")
     # New schema is disposable, but isolation is explicit to avoid mixing snapshots.
@@ -99,8 +117,8 @@ def run(bots=4, trades_per_bot=8, timeout=120):
             consumer.close()
 
     def bot(bot_id):
-        account_buyer = "BotBuyer" + str(bot_id)
-        account_seller = "BotSeller" + str(bot_id)
+        account_buyer = bot_prefix + "Buyer" + str(bot_id)
+        account_seller = bot_prefix + "Seller" + str(bot_id)
         exchange.seed(account_buyer, trades_per_bot * 200, 0)
         exchange.seed(account_seller, 0, trades_per_bot)
         for j in range(trades_per_bot):
@@ -145,13 +163,9 @@ def run(bots=4, trades_per_bot=8, timeout=120):
     pairs = sorted(set(commit_times) & set(observed_times))
     if len(pairs) != bots * trades_per_bot:
         raise AssertionError("missing simulated fill deliveries")
-    # A projection can complete before place() returns to the caller. Such a
-    # sample measures no positive post-response delay; report it explicitly
-    # instead of silently including artificially clamped zeros in percentiles.
-    raw_lags_ms = [(observed_times[k] - commit_times[k]) / 1e6 for k in pairs]
-    lags_ms = [x for x in raw_lags_ms if x >= 0]
-    if not lags_ms:
-        raise RuntimeError("no valid nonnegative timing observations")
+    # Actual successful order-return timestamp is sampled per fill, not
+    # after its bot loop; excluded pre-response projections are explicit.
+    timing = summarize_lags_ms(commit_times, observed_times, pairs)
     report = check(DSN, SCHEMA)
     if not report["ok"]:
         raise AssertionError("reconciliation failed: " + str(report))
@@ -159,13 +173,9 @@ def run(bots=4, trades_per_bot=8, timeout=120):
         "schema_version": 1,
         "scope": "disposable PG primary to live Kafka to PG projection; commit-return-to-projection timing with concurrent synthetic bot threads",
         "bots": bots, "trades_per_bot": trades_per_bot,
+        "bot_prefix": bot_prefix,
         "fills_observed": len(pairs),
-        "valid_nonnegative_lag_samples": len(lags_ms),
-        "pre_response_projected_samples": len(raw_lags_ms) - len(lags_ms),
-        "p50_ms": round(statistics.median(lags_ms), 3),
-        "p95_ms": round(percentile(lags_ms, .95), 3),
-        "p99_ms": round(percentile(lags_ms, .99), 3),
-        "max_ms": round(max(lags_ms), 3),
+        **timing,
         "clamped_negative_samples": 0,  # no timing samples are clamped
         "publisher_cursor_before": pending_start,
         "full_reconciliation_passed": True,
@@ -178,8 +188,9 @@ def main():
     parser.add_argument("--bots", type=int, default=4)
     parser.add_argument("--trades-per-bot", type=int, default=8)
     parser.add_argument("--output", default="bot-lag-report.json")
+    parser.add_argument("--bot-prefix", default="Bot")
     args = parser.parse_args()
-    result = run(args.bots, args.trades_per_bot)
+    result = run(args.bots, args.trades_per_bot, bot_prefix=args.bot_prefix)
     Path(args.output).write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     print(json.dumps(result, indent=2, sort_keys=True))
 
