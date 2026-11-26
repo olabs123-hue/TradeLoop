@@ -97,12 +97,34 @@ void explicit_tests() {
     assert(price.bids()[0].price == 101 && price.asks()[0].price == 102);
 }
 
+void reusable_result_tests() {
+    MatchingEngine engine;
+    SubmitResult reusable;
+    reusable.trades.reserve(8);
+    const auto original_capacity = reusable.trades.capacity();
+    engine.submit_into({1, Side::Sell, OrderType::Limit, 100, 2}, reusable);
+    assert(reusable.status == OrderStatus::Accepted && reusable.resting == 2);
+    engine.submit_into({2, Side::Buy, OrderType::Limit, 102, 1}, reusable);
+    assert(reusable.trades.size() == 1 && reusable.trades[0].trade_id == 1);
+    assert(reusable.filled == 1 && reusable.resting == 0);
+    engine.submit_into({2, Side::Buy, OrderType::Limit, 102, 1}, reusable);
+    assert(reusable.status == OrderStatus::Rejected);
+    assert(reusable.reason == "duplicate order ID");
+    assert(reusable.trades.empty() && reusable.filled == 0 && reusable.resting == 0);
+    engine.submit_into({3, Side::Buy, OrderType::Limit, 102, 1}, reusable);
+    assert(reusable.status == OrderStatus::Accepted && reusable.reason.empty());
+    assert(reusable.trades.size() == 1 && reusable.trades[0].trade_id == 2);
+    assert(reusable.trades.capacity() == original_capacity);
+}
+
 void randomized_reference_comparison() {
     std::mt19937_64 rng(0x7ADEC0DE);
     for (int round = 0; round < 50; ++round) {
         MatchingEngine actual;
         if (round % 2 == 0) actual.reserve_order_capacity(200);
         ReferenceBook reference;
+        SubmitResult reusable;
+        reusable.trades.reserve(64);
         std::uint64_t next_id = 1;
         for (int step = 0; step < 200; ++step) {
             if ((rng() % 5 == 0) && next_id > 1) {
@@ -115,7 +137,13 @@ void randomized_reference_comparison() {
                 x.type = rng() % 6 == 0 ? OrderType::Market : OrderType::Limit;
                 x.price = 90 + static_cast<Price>(rng() % 21);
                 x.quantity = 1 + rng() % 10;
-                const auto a = actual.submit(x);
+                SubmitResult a;
+                if (round % 3 == 0) {
+                    actual.submit_into(x, reusable);
+                    a = reusable;
+                } else {
+                    a = actual.submit(x);
+                }
                 const auto b = reference.submit(x);
                 assert(a.status == b.status && a.trades == b.trades);
                 assert(a.filled == b.filled && a.resting == b.resting && a.canceled == b.canceled);
@@ -132,6 +160,7 @@ void randomized_reference_comparison() {
 
 int main() {
     explicit_tests();
+    reusable_result_tests();
     randomized_reference_comparison();
     std::cout << "PASS: explicit cases + 10,000 deterministic randomized operations vs independent reference\n";
 }
