@@ -65,3 +65,18 @@ The local Docker Compose Redpanda **external** advertised listener has therefore
 Kafka `producer_batch_flush` p99 was **326.230, 2.732, 2.788 ms** for the three 4-bot cohorts and **3.102, 3.967, 3.205 ms** for the three 8-bot cohorts. PostgreSQL cursor acknowledgement, projection application and offset commits still had intermittent higher durations in the tens to hundreds of milliseconds. The CI run also passed [live PostgreSQL/Redpanda crash recovery and ledger validation 45881421724](https://github.com/olabs123-hue/TradeLoop/actions/runs/45881421724), [integrated React/API/C++ regressions 45881421701](https://github.com/olabs123-hue/TradeLoop/actions/runs/45881421701) and [local deployment security gate 45881421630](https://github.com/olabs123-hue/TradeLoop/actions/runs/45881421630).
 
 **Comparison limitation:** the previous localhost/IPv6-attempt run 45881147437 and the new IPv4 run are independent noisy CI executions; they differ in scheduling and background load. The latest results show smaller tail latencies in these synthetic workloads, but they do **not** prove a production SLO or isolate the address-family change as the only causal factor. Further repeated controlled comparisons are needed, especially around PostgreSQL cursor commit and projection locking.
+
+## PostgreSQL primary market lock wait — opt-in diagnostics
+
+The disposable bot benchmark now enables an optional `timing_callback` on `PostgresExchange`. The ordinary simulator runs unchanged when no callback is supplied. It instruments the actual transaction path while retaining the single global PostgreSQL advisory lock, transaction boundaries, order sequencing and ledger invariants:
+
+| Metric | Measured boundary |
+|---|---|
+| `pg_primary_connection` | Opening one PostgreSQL connection for an authoritative market transaction |
+| `pg_primary_advisory_lock_wait` | Execution of `SELECT pg_advisory_xact_lock(834729152)`; includes server/driver overhead and lock wait |
+| `pg_primary_locked_execution` | Execution of commands under the acquired lock, until the body exits; excludes transaction-commit unwind |
+| `pg_primary_tx_total` | Connection, lock acquisition, body, commit/rollback and closing context for a transaction |
+
+Each stage reports operation count, p50, nearest-rank p99 and maximum in the real six-cohort JSON evidence. Pre-run Kafka replay and initial schema/setup transactions are excluded by the benchmark's existing clean-baseline reset. Tests verify that a failed lock or failed transaction still raises the original error and no simulator mutation or locking behavior is intentionally changed.
+
+This is **diagnostic instrumentation, not a scalability optimization**. The global advisory lock still serializes the fictional market. Individual operation p99s must not be added or represented as production availability guarantees. Next use the new data to determine whether spikes are primarily attributable to lock contention, transaction execution or publisher/projection work before changing the algorithm.
