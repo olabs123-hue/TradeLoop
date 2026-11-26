@@ -6,7 +6,7 @@ def test_percentiles_interpolate_and_validate():
     assert percentile([4.,1.,3.,2.],0)==1.
     assert percentile([4.,1.,3.,2.],50)==2.5
     assert percentile([4.,1.,3.,2.],100)==4.
-    assert percentile([1.,3.,9.],95)==8.4
+    assert percentile([1.,3.,9.],95)==pytest.approx(8.4)
     with pytest.raises(ValueError):percentile([],50)
     with pytest.raises(ValueError):percentile([1.],101)
 
