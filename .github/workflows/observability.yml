@@ -28,6 +28,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify Prometheus alert syntax and firing/nonfiring behavior
+        run: |
+          docker run --rm \
+            --entrypoint /bin/promtool \
+            -v "${{ github.workspace }}:/workspace:ro" \
+            -w /workspace \
+            prom/prometheus:v2.55.1 \
+            test rules monitoring/tests/reconciliation_alerts.test.yml
       - name: Verify the running stack only exposes host-loopback ports
         run: |
           python - <<'PY'
