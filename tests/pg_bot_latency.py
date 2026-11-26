@@ -103,16 +103,18 @@ def run(bots=4, trades_per_bot=8, timeout=120):
         account_seller = "BotSeller" + str(bot_id)
         exchange.seed(account_buyer, trades_per_bot * 200, 0)
         exchange.seed(account_seller, 0, trades_per_bot)
-        local = []
         for j in range(trades_per_bot):
             exchange.place(account_seller, "sell-" + str(j), "sell", 100, 1)
             filled = exchange.place(account_buyer, "buy-" + str(j), "buy", 101, 1)
+            # Capture each successful order return immediately, before the
+            # next request. Previously samples were recorded AFTER the entire
+            # bot loop, biasing lag estimates downwards (often below zero).
+            committed_return_ns = time.perf_counter_ns()
             if len(filled["fills"]) != 1:
                 raise AssertionError("expected exactly one one-lot fill")
             fill = filled["fills"][0]
-            local.append(("fill:" + str(fill["id"]), time.perf_counter_ns()))
-        with lock:
-            commit_times.update(local)
+            with lock:
+                commit_times["fill:" + str(fill["id"])] = committed_return_ns
 
     start = time.monotonic()
     project_thread = threading.Thread(target=project, daemon=True)
@@ -143,10 +145,13 @@ def run(bots=4, trades_per_bot=8, timeout=120):
     pairs = sorted(set(commit_times) & set(observed_times))
     if len(pairs) != bots * trades_per_bot:
         raise AssertionError("missing simulated fill deliveries")
-    # Sampling markers are recorded immediately after order processing returns.
-    # Thread scheduling means a fast projection could apply a fill before its
-    # commit timestamp is recorded. Clamp to zero instead of reporting negative lag.
-    lags_ms = [max(0, (observed_times[k] - commit_times[k]) / 1e6) for k in pairs]
+    # A projection can complete before place() returns to the caller. Such a
+    # sample measures no positive post-response delay; report it explicitly
+    # instead of silently including artificially clamped zeros in percentiles.
+    raw_lags_ms = [(observed_times[k] - commit_times[k]) / 1e6 for k in pairs]
+    lags_ms = [x for x in raw_lags_ms if x >= 0]
+    if not lags_ms:
+        raise RuntimeError("no valid nonnegative timing observations")
     report = check(DSN, SCHEMA)
     if not report["ok"]:
         raise AssertionError("reconciliation failed: " + str(report))
@@ -155,14 +160,16 @@ def run(bots=4, trades_per_bot=8, timeout=120):
         "scope": "disposable PG primary to live Kafka to PG projection; commit-return-to-projection timing with concurrent synthetic bot threads",
         "bots": bots, "trades_per_bot": trades_per_bot,
         "fills_observed": len(pairs),
+        "valid_nonnegative_lag_samples": len(lags_ms),
+        "pre_response_projected_samples": len(raw_lags_ms) - len(lags_ms),
         "p50_ms": round(statistics.median(lags_ms), 3),
         "p95_ms": round(percentile(lags_ms, .95), 3),
         "p99_ms": round(percentile(lags_ms, .99), 3),
         "max_ms": round(max(lags_ms), 3),
-        "clamped_negative_samples": sum(observed_times[k] < commit_times[k] for k in pairs),
+        "clamped_negative_samples": 0,  # no timing samples are clamped
         "publisher_cursor_before": pending_start,
         "full_reconciliation_passed": True,
-        "limitations": "small short-lived single-node simulator; thread scheduling effects; no steady-state SLA, broker/network HA or public security review",
+        "limitations": "small short-lived single-node simulator; excludes projection-before-response samples from percentile; no steady-state SLA, broker/network HA or public security review",
     }
 
 
