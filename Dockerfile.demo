@@ -16,6 +16,7 @@ COPY benchmarks/ benchmarks/
 COPY tests/ tests/
 RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel 2 && ctest --test-dir build --output-on-failure
 COPY exchangeapp/ exchangeapp/
+COPY bridge/ bridge/
 COPY --from=frontend /work/frontend/dist/ frontend/dist/
 COPY exchangeapp/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt

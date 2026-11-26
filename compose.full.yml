@@ -1,0 +1,56 @@
+# Optional full local Kafka + PostgreSQL mirror; SQLite exchange remains the settlement source.
+services:
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.3.6
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp=1
+      - --memory=512M
+      - --reserve-memory=0M
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=internal://0.0.0.0:9093,external://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:9093,external://localhost:9092
+    ports: ["127.0.0.1:9092:9092"]
+    volumes: [redpanda_data:/var/lib/redpanda/data]
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tradeloop
+      POSTGRES_PASSWORD: tradeloop
+      POSTGRES_DB: tradeloop
+    ports: ["127.0.0.1:5433:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tradeloop -d tradeloop"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    volumes: [postgres_data:/var/lib/postgresql/data]
+  demo:
+    build: {context: ., dockerfile: Dockerfile.demo}
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      TRADELOOP_DB: /data/tradeloop-demo.sqlite3
+      TRADELOOP_MATCHER: /app/build/matching_session
+    volumes: [exchange_data:/data]
+  outbox:
+    build: {context: ., dockerfile: Dockerfile.demo}
+    command: ["python", "-m", "exchangeapp.outbox", "--database", "/data/tradeloop-demo.sqlite3", "--bootstrap", "redpanda:9093"]
+    environment:
+      TRADELOOP_MATCHER: /app/build/matching_session
+    volumes: [exchange_data:/data]
+    depends_on: [demo,redpanda]
+    restart: on-failure
+  projection:
+    build: {context: ., dockerfile: Dockerfile.demo}
+    command: ["python", "-m", "bridge.pg_projection", "--dsn", "postgresql://tradeloop:tradeloop@postgres:5432/tradeloop", "--bootstrap", "redpanda:9093"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redpanda: {condition: service_started}
+    restart: on-failure
+volumes:
+  redpanda_data:
+  postgres_data:
+  exchange_data:

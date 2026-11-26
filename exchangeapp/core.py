@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import signal
 import sqlite3
 import subprocess
 import tempfile
@@ -165,6 +166,9 @@ class Exchange:
                 new_fills.append(self.settle(db,fill))
             if getattr(self, 'inject_failure', None)=='before_commit':
                 raise TradingError('injected crash before commit; transaction rolled back',503)
+            if getattr(self, 'inject_failure', None)=='process_kill_before_commit':
+                # Genuine abrupt process death: SQLite must roll back on next opener.
+                os.kill(os.getpid(), signal.SIGKILL)
             self.emit(db,f'order:{order_id}','OrderPlaced',{'id':order_id,'account':account,'side':side,'price':price,'quantity':quantity})
             order=dict(db.execute('SELECT * FROM orders WHERE id=?',(order_id,)).fetchone())
             return {'order':order,'replayed':False,'fills':new_fills}
@@ -228,11 +232,13 @@ class Exchange:
             fills=self.rows(db,'SELECT * FROM fills ORDER BY id')
             ledger=self.rows(db,'SELECT * FROM ledger ORDER BY fill_id,asset,account')
             events=self.rows(db,'SELECT * FROM events ORDER BY id')
+            mark=fills[-1]['price'] if fills else 100
             for row in accounts:
                 row['available_cash']=row['cash']-row['cash_locked']
                 row['available_inventory']=row['inventory']-row['inventory_locked']
-                row['equity_at_100']=row['cash']+100*row['inventory']
-                row['pnl_at_100']=row['equity_at_100']-(row['seed_cash']+100*row['seed_inventory'])
+                row['equity_at_mark']=row['cash']+mark*row['inventory']
+                row['pnl_at_mark']=row['equity_at_mark']-(row['seed_cash']+100*row['seed_inventory'])
+                # Mark-to-market is based on last simulated fill; seed inventory valued at 100 ticks.
             for fill in fills:
                 for asset in ('CASH','ASSET'):
                     if sum(x['delta'] for x in ledger if x['fill_id']==fill['id'] and x['asset']==asset)!=0:
@@ -243,7 +249,7 @@ class Exchange:
                 raise TradingError('inventory conservation violated',500)
             canonical={'accounts':accounts,'orders':orders,'fills':fills,'ledger':ledger}
             digest=hashlib.sha256(json.dumps(canonical,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-            return dict(canonical,events=events,state_hash=digest,reference_mark=100)
+            return dict(canonical,events=events,state_hash=digest,reference_mark=mark)
 
     def replay_audit(self):
         """Rebuild a fresh DB from immutable admitted commands and compare canonical state.

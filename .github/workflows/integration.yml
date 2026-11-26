@@ -1,0 +1,40 @@
+name: Redpanda and PostgreSQL integration
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile C++ matcher
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+      - name: Start local Redpanda and PostgreSQL containers
+        run: |
+          docker compose -f compose.full.yml up -d redpanda postgres
+          docker compose -f compose.full.yml ps
+      - name: Install Python dependencies
+        run: python -m pip install -r exchangeapp/requirements.txt
+      - name: Run real broker and database integration test
+        env:
+          TRADELOOP_INTEGRATION: '1'
+          KAFKA_BOOTSTRAP: 'localhost:9092'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+        run: python -m pytest tests/test_kafka_postgres_live.py -q -s
+      - name: Container diagnostics on failure
+        if: failure()
+        run: |
+          docker compose -f compose.full.yml ps
+          docker compose -f compose.full.yml logs --tail 80 redpanda postgres
+      - name: Stop containers
+        if: always()
+        run: docker compose -f compose.full.yml down -v

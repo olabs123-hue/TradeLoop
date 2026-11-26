@@ -1,11 +1,21 @@
 """Live local-only TradeLoop API; deliberately unauthenticated simulation."""
 import asyncio
 import os
+import time
 from fastapi import FastAPI, HTTPException, WebSocket
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from typing import Literal
 from .core import Exchange, TradingError
+from prometheus_client import Counter, Histogram, Gauge, generate_latest, CONTENT_TYPE_LATEST
+from fastapi.responses import Response
+
+ORDERS = Counter("tradeloop_demo_orders_submitted_total", "Submitted demo orders")
+REJECTED = Counter("tradeloop_demo_orders_rejected_total", "Rejected demo orders")
+FILLS = Counter("tradeloop_demo_fills_settled_total", "Demo fills settled")
+ORDER_LATENCY = Histogram("tradeloop_demo_order_processing_seconds", "Whole local simulation order request processing time", buckets=(.0005,.001,.002,.005,.01,.02,.05,.1,.25,.5,1,2,5,10))
+OPEN_ORDERS = Gauge("tradeloop_demo_open_orders", "Currently resting demo orders")
+OUTBOX_EVENTS = Gauge("tradeloop_demo_outbox_events", "Committed local outbox events")
 
 class AccountCreate(BaseModel):
     account: str = Field(pattern=r'^[A-Za-z0-9]{1,32}$')
@@ -31,17 +41,28 @@ def create_app(db_path=None, matcher=None):
     @app.post('/api/accounts',status_code=201)
     def account(x:AccountCreate): return invoke(exchange.seed,x.account,x.cash,x.inventory)
     @app.post('/api/orders',status_code=201)
-    def order(x:PlaceOrder): return invoke(exchange.place,x.account,x.request_key,x.side,x.price,x.quantity)
+    def order(x:PlaceOrder):
+        started=time.perf_counter()
+        try:
+            result=invoke(exchange.place,x.account,x.request_key,x.side,x.price,x.quantity)
+            ORDERS.inc()
+            FILLS.inc(len(result['fills']))
+            return result
+        except HTTPException:
+            REJECTED.inc()
+            raise
+        finally:
+            ORDER_LATENCY.observe(time.perf_counter()-started)
     @app.post('/api/orders/{order_id}/cancel')
     def cancel(order_id:int, account:str): return invoke(exchange.cancel,account,order_id)
     @app.get('/api/replay-audit')
     def replay_audit(): return invoke(exchange.replay_audit)
     @app.get('/metrics')
     def metrics():
-        from fastapi.responses import PlainTextResponse
-        x=exchange.state()
-        data=f'''# TYPE tradeloop_demo_fills_total gauge\ntradeloop_demo_fills_total {len(x["fills"])}\n# TYPE tradeloop_demo_open_orders gauge\ntradeloop_demo_open_orders {sum(o["status"]=="open" for o in x["orders"])}\n# TYPE tradeloop_demo_events_total gauge\ntradeloop_demo_events_total {len(x["events"])}\n'''
-        return PlainTextResponse(data,media_type='text/plain; version=0.0.4')
+        snapshot=exchange.state()
+        OPEN_ORDERS.set(sum(o['status']=='open' for o in snapshot['orders']))
+        OUTBOX_EVENTS.set(len(snapshot['events']))
+        return Response(generate_latest(),media_type=CONTENT_TYPE_LATEST)
     @app.get('/api/state')
     def state(): return invoke(exchange.state)
     @app.websocket('/ws/state')

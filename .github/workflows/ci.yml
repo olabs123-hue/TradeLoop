@@ -27,12 +27,14 @@ jobs:
       - name: Run bridge and gateway regression tests
         run: |
           python -m unittest discover -s tests -p 'test_*.py' -v
-          python -m pytest tests/test_gateway.py tests/test_platform.py -q
+          python -m pytest tests/test_gateway.py tests/test_platform.py tests/test_outbox.py -q
       - name: Build React + TypeScript terminal
         working-directory: frontend
         run: |
           npm install --no-audit --no-fund
           npm run build
+      - name: Run reproducible demo load and replay check
+        run: python -m tools.load_test --trades 20
       - name: Check event export determinism
         run: |
           ./build/journal_demo /tmp/tradeloop-ci-journal

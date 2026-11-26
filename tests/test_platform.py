@@ -84,7 +84,7 @@ def test_atomic_rollback_after_injected_failure_and_replay_audit(tmp_path):
     assert x.replay_audit()['ok'] is True
     assert x.replay_audit()['commands']==2
     with TestClient(create_app(str(tmp_path/'full.sqlite3'),MATCHER)) as client:
-        assert 'tradeloop_demo_fills_total 1' in client.get('/metrics').text
+        assert 'tradeloop_demo_fills_settled_total' in client.get('/metrics').text
         assert client.get('/api/replay-audit').json()['ok']
 
 
@@ -105,3 +105,21 @@ def test_multiple_replay_runs_and_market_conservation(tmp_path):
     assert all(x.replay_audit()['replay_hash']==baseline for _ in range(10))
     assert baseline==s['state_hash']
     assert len({e['stable_id'] for e in s['events']})==len(s['events'])
+
+
+def test_real_process_sigkill_before_commit_no_imbalanced_ledger(tmp_path):
+    import subprocess
+    import sys
+    x=make(tmp_path)
+    x.seed('buyer',10000,0)
+    x.seed('seller',0,10)
+    x.place('seller','s1','sell',100,3)
+    baseline=x.state()['state_hash']
+    for n in range(3):
+        child=subprocess.run([sys.executable,'-m','exchangeapp.chaos_kill',x.path,MATCHER,'buyer',f'chaos{n}'])
+        assert child.returncode == -9,child.returncode
+        assert x.state()['state_hash']==baseline
+        assert x.state()['fills']==[]
+    good=x.place('buyer','chaos0','buy',102,2)
+    assert len(good['fills'])==1
+    assert x.replay_audit()['ok']

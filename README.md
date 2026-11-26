@@ -2,7 +2,7 @@
 
 **Current status:** Local integrated demonstration and independently tested components; **NOT a production trading exchange**.
 
-This repository combines a C++17 price-time-priority matching engine, POSIX durable journal/replay experiments, a Kafka event export bridge, a local FastAPI risk prototype, and a **new integrated demo** using SQLite atomic settlement and a React/TypeScript trading terminal.
+This repository combines a C++17 price-time-priority matching engine, POSIX durable journal/replay experiments, a Kafka event export bridge, a local FastAPI risk prototype, and an **integrated simulation** using SQLite atomic settlement and a React/TypeScript trading terminal. An optional Kafka-to-PostgreSQL mirror projects committed fills into a deduplicated PostgreSQL ledger.
 
 ## Integrated demo
 
@@ -25,9 +25,14 @@ Or use `cmake -S . -B build && cmake --build build`, `pip install -r exchangeapp
 - React/TS terminal: live account display, buy/sell order tickets, order book, fills, positions and mark-to-market P&L (fixed synthetic mark), cancel, replay/invariant dashboard.
 - `/metrics`: basic Prometheus-compatible demo gauges (not production monitoring).
 
+### Optional Kafka + PostgreSQL projection
+
+
+after building the local demo, launch `docker compose -f compose.full.yml up --build -d` for a single-node Redpanda broker, a PostgreSQL projection, a SQLite outbox publisher and the React demo. The PostgreSQL consumer applies fills idempotently, acknowledging Kafka offsets only after database commit. See [Kafka/Postgres architecture](docs/KAFKA_POSTGRES.md). The **SQLite exchange remains authoritative**, while the Postgres mirror is eventually consistent.
+
 ### What is not done
 
-The integrated demo **does not** use Kafka/PG for settlement; the Kafka export component remains separate. It is not authenticated and should run only on localhost. No public deployment, real process kill tests, published throughput SLO, durable HA, or Grafana dashboard yet. The engine-only benchmark is not end-to-end performance. See [scope and release checklist](docs/INTEGRATED_DEMO.md).
+The integrated demo uses SQLite for authoritative settlement; Kafka/Postgres is an optional asynchronous replica, not the source of truth. It is not authenticated and should run only on localhost. No public deployment, real process kill tests, published throughput SLO, durable HA, or Grafana dashboard yet. The engine-only benchmark is not end-to-end performance. See [scope and release checklist](docs/INTEGRATED_DEMO.md).
 
 ### Run tests
 
@@ -39,3 +44,27 @@ python -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
 **No actual money is ever involved.**
+
+## Observability and chaos checks
+
+Prometheus exposes demo gauges and request duration histograms from `/metrics`. Start a **local-only** Grafana/Prometheus dashboard with:
+
+```bash
+docker compose -f compose.demo.yml -f compose.observability.yml up --build
+# http://127.0.0.1:3000 (admin / tradeloop-local-only)
+```
+
+The integrated test suite exercises **3 actual SIGKILLs of the process before a DB commit**, checking that SQLite rolls back fully and replay hashes still agree after a clean retry. This does not replace testing Kafka broker, PG consumer or physical disk failure. Reproducible synthetic demo load test:
+
+```bash
+python -m tools.load_test --trades 40
+```
+
+For the full *local* event flow (SQLite settlement → Kafka outbox → PostgreSQL mirror):
+
+```bash
+docker compose -f compose.full.yml up --build -d
+# optional monitoring: docker compose -f compose.full.yml -f compose.observability.yml up --build -d
+```
+
+Do not publish a running instance while it is unauthenticated. This is a learning/demo system, not an exchange, custody service or secure production application.
