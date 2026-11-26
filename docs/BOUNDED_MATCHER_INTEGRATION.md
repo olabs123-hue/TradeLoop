@@ -23,3 +23,11 @@ The regression checks the same command transcript, FIFO match prices, cancellati
 The C++ `submit_into` matching operation was tested for zero intercepted global `new/new[]` calls in an isolated bounded micro-workload. **The integration path here still allocates** during input parsing, formatting, stdout, Python/SQL, transactions and event serialization, and this CI integration test does not instrument the entire backend allocation trace. Therefore do not advertise `no memory allocation on the critical path` for the full platform without defining and profiling that path in representative conditions.
 
 The optional binary is **not** an approval to deploy the trading API publicly, support real money, or claim production performance.
+
+## Instrumented matching calls in the actual opt-in executable
+
+`build/bounded_matching_session --allocation-audit` accepts the same order/cancel input grammar but suppresses per-command output and reports the total processed commands, accepted/rejected submissions, cancellations and intercepted global `new/new[]` calls to stderr. The counter is enabled **only for calls into** `IndexedBoundedMatchingEngine::submit_into` and `cancel`; allocations for reading commands, parsing, startup, serialization, printing and any Python/SQL/Kafka activities remain deliberately outside the instrumentation.
+
+`tests/test_optin_bounded_session.py` now streams 20,000 accepted fictional limit orders and 5,000 cancellations through this **real opt-in command executable** in 5,000 deterministic FIFO cycles, requiring `intercepted_new_calls=0`. This is stronger than a microbenchmark-only allocation check, but **still not proof** that the whole trading platform or default unrestricted engine allocates no memory.
+
+Run the full integrated CI workflow to verify this. Do not use the zero-intercept figure in the original CV without stating the restricted bounded matching path and explicit test workload.
