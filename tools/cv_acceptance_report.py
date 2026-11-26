@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 
@@ -22,6 +23,49 @@ def read(folder: Path, filename: str) -> dict:
     if not isinstance(report, dict):
         raise EvidenceError("invalid report shape " + filename)
     return report
+
+
+def summarize_fault_verification_times(clients, consumer, db_midtx, restarts):
+    """Eight successful *test-verification* intervals, not comparable RTO SLAs.
+
+    A client kill measures post-kill query/invariant verification, consumer
+    crash measures restart/replay/reconcile, server SIGKILL measures rollback
+    and DB restart measures deliberate stop/start plus final check.
+    """
+    groups = {
+        "client_postkill_read_and_accounting_check": [
+            x["post_kill_read_and_invariant_check_ms"] / 1000
+            for x in clients["measurements"]
+        ],
+        "consumer_restart_and_reconciliation": [
+            consumer["consumer_restart_reconciliation_ms"] / 1000
+        ],
+        "postgres_midtransaction_rollback_verification": [
+            db_midtx["kill_to_verified_old_state_seconds"]
+        ],
+        "postgres_controlled_stop_restart_and_verification": [
+            x["stop_to_verified_restore_seconds"] for x in restarts["timings"]
+        ],
+    }
+    if [len(v) for v in groups.values()] != [3, 1, 1, 3]:
+        raise EvidenceError("incomplete eight-fault timing matrix")
+    for name, values in groups.items():
+        if any(type(v) not in (int, float) or
+               not math.isfinite(v) or v < 0 for v in values):
+            raise EvidenceError("invalid fault timing: " + name)
+    return {
+        "count": 8,
+        "seconds_by_fault_type": groups,
+        "maximum_observed_test_verification_seconds": round(
+            max(max(values) for values in groups.values()), 3
+        ),
+        "metric_meaning": (
+            "maximum of non-equivalent fault-specific test verification "
+            "intervals from one disposable CI run; NOT a uniform service "
+            "recovery time, guaranteed RTO, or production availability SLA"
+        ),
+        "production_rto_proven": False,
+    }
 
 
 def summarize(folder: Path) -> dict:
@@ -107,6 +151,9 @@ def summarize(folder: Path) -> dict:
             "postgres_intentional_stop_restarts": 3,
             "ledger_preservation_verified_in_all": True,
             "recovery_measurements_are_mode_specific": True,
+            "test_verification_timing_matrix": summarize_fault_verification_times(
+                clients, consumer, db_midtx, restarts
+            ),
             "consumer_reconciliation_seconds": consumer["consumer_restart_reconciliation_ms"] / 1000,
             "server_midtx_rollback_verification_seconds": db_midtx["kill_to_verified_old_state_seconds"],
             "postgres_restarts_seconds": [
