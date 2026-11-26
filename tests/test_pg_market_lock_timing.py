@@ -27,7 +27,7 @@ class MockConn:
         finally:
             self.transaction_completed = True
 
-    def execute(self, statement):
+    def execute(self, statement, args=()):
         self.queries.append(statement)
         if self.failing_lock and "pg_advisory_xact_lock" in statement:
             raise RuntimeError("lock failure")
