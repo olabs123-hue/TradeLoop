@@ -7,7 +7,7 @@ type Event = { id:number; stable_id:string; kind:string; payload:string };
 type State = { accounts:Account[]; orders:Order[]; fills:Fill[]; events:Event[]; state_hash:string; reference_mark:number };
 const empty:State = {accounts:[],orders:[],fills:[],events:[],state_hash:'',reference_mark:100};
 const activeToken=()=>sessionStorage.getItem('tradeloop-demo-token')||'';
-const authHeaders=()=>activeToken()?{'Authorization': 'Bearer '+activeToken()}:{};
+const authHeaders=():Record<string,string>=>activeToken()?{'Authorization': 'Bearer '+activeToken()}:{};
 const get=async(path:string)=>{const r=await fetch(path,{headers:authHeaders()});if(!r.ok)throw new Error('Request failed: '+r.status);return r.json();};
 const post=async (path:string, data?:object) => {const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body: data===undefined?undefined:JSON.stringify(data)});const json=await res.json();if(!res.ok)throw new Error(json.detail||'Request rejected');return json;};
 const num=(n:number)=>new Intl.NumberFormat('en-US',{maximumFractionDigits:0}).format(n);
