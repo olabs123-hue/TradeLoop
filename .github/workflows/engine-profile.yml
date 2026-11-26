@@ -1,0 +1,51 @@
+name: C++ engine profiling
+on:
+  push:
+    paths:
+      - 'engine/**'
+      - 'benchmarks/**'
+      - 'tests/engine_tests.cpp'
+      - 'CMakeLists.txt'
+      - '.github/workflows/engine-profile.yml'
+  pull_request:
+    paths:
+      - 'engine/**'
+      - 'benchmarks/**'
+      - 'tests/engine_tests.cpp'
+      - 'CMakeLists.txt'
+      - '.github/workflows/engine-profile.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build release-mode matching engine and profiler
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+      - name: Verify engine against independent reference model
+        run: ctest --test-dir build --output-on-failure
+      - name: Profile matching and allocation behavior
+        run: |
+          mkdir -p artifacts
+          ./build/engine_profile --orders 100000 --seed 4321 --output artifacts/engine-profile.json
+          ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --output artifacts/engine-profile-reserved.json
+          ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --reuse-result --output artifacts/engine-profile-reused-result.json
+          ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --reuse-result --recycle-nodes --output artifacts/engine-profile-recycled-nodes.json
+      - name: Verify bounded engine hot-path allocations
+        run: ./build/bounded_profile
+      - name: Verify bounded mixed order and cancellation allocations
+        run: ./build/bounded_mixed_profile
+      - name: Verify indexed fixed-price FIFO matching and allocations
+        run: ./build/indexed_mixed_profile
+      - name: Upload reproducible measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-profile-${{ github.run_id }}
+          path: artifacts/engine-profile*.json
+          if-no-files-found: ignore
