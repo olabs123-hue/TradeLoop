@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - "tools/benchmark_suite.py"
+      - "tools/matcher_ab_benchmark.py"
       - "tests/test_benchmark_suite.py"
       - ".github/workflows/benchmark.yml"
       - "exchangeapp/core.py"
@@ -33,10 +34,13 @@ jobs:
           PYTHONHASHSEED: '0'
         run: |
           python -m tools.benchmark_suite --counts 10,25,50 --repeats 3 --output benchmark-results/tradeloop-results.json
-      - name: Preserve raw machine-readable report
+      - name: Same-run A/B comparison of JSON output overhead
+        run: |
+          python -m tools.matcher_ab_benchmark --commands 500 --pairs 7 --output benchmark-results/matcher-ab.json
+      - name: Preserve raw machine-readable reports
         uses: actions/upload-artifact@v4
         with:
           name: tradeloop-sequential-demo-benchmark
-          path: benchmark-results/tradeloop-results.json
+          path: benchmark-results/*.json
           if-no-files-found: error
           retention-days: 30
