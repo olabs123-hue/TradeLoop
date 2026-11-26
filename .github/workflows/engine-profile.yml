@@ -34,6 +34,7 @@ jobs:
           mkdir -p artifacts
           ./build/engine_profile --orders 100000 --seed 4321 --output artifacts/engine-profile.json
           ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --output artifacts/engine-profile-reserved.json
+          ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --reuse-result --output artifacts/engine-profile-reused-result.json
       - name: Upload reproducible measurements
         if: always()
         uses: actions/upload-artifact@v4
