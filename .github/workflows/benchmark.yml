@@ -5,6 +5,8 @@ on:
       - "tools/benchmark_suite.py"
       - "tools/matcher_ab_benchmark.py"
       - "tools/persistent_mirror_benchmark.py"
+      - "tools/fenced_settlement_ab.py"
+      - "exchangeapp/fenced_sqlite.py"
       - "exchangeapp/matcher_mirror.py"
       - "tests/test_benchmark_suite.py"
       - ".github/workflows/benchmark.yml"
@@ -42,6 +44,9 @@ jobs:
       - name: Compare committed persistent mirror against fresh matcher replay
         run: |
           python -m tools.persistent_mirror_benchmark --count 120 --repeats 3 --output benchmark-results/persistent-mirror-ab.json
+      - name: Paired complete local SQLite settlement comparison
+        run: |
+          python -m tools.fenced_settlement_ab --trades 40 --repeats 3 --output benchmark-results/fenced-settlement-ab.json
       - name: Preserve raw machine-readable reports
         uses: actions/upload-artifact@v4
         with:
