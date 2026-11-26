@@ -1,41 +1,45 @@
-# TradeLoop — trading and settlement simulator
+# TradeLoop — simulated trading and settlement platform
 
-> **Status: Milestone 3A.** The repository contains a C++17 matching engine, fsync-backed local command journal, deterministic replay, and a **development Kafka event bridge**. The FastAPI gateway, pre-trade risk, PostgreSQL settlement ledger, positions/P&L, frontend and full-system fault injection remain unimplemented. All orders are fictional.
+> **Status: Milestone 3B.** Built: C++17 price-time matching, durable local replay journal, testable Kafka event bridge, and **local-only FastAPI pre-trade risk prototype**. Not yet integrated with a live matching submission route or PostgreSQL settlement. No real-money trading.
 
-## Implemented
+## What's implemented
 
-- Price-time-priority matching, maker-price executions, GTC limit / IOC market orders, cancellations, partial fills and duplicate ID checks.
-- POSIX single-writer journal with ordered commands, CRC32 verification, fsync-before-apply and replay.
-- Seeded reference-model tests (10,000 randomized operations), replay checks (10 runs of 2,000 commands) and engine-only synthetic benchmark.
-- Deterministic C++ JSON event exporter from journal with stable command/fill IDs, including canceled commands and fills.
-- Python Kafka publisher with producer acknowledgments and stable partition key (single instrument).
-- SQLite inbox consumer with deduplication in a DB transaction **before** Kafka offset commit; rejects replayed IDs with changed payloads.
-- Local Docker Compose for a single-node Kafka-compatible Redpanda broker and Python mocked-producer/inbox unit tests.
+- C++17 price-time order matching, limit/market orders, partial fills and cancel.
+- POSIX single-writer fsync journal, deterministic replay, CRC32 checks and recovery tests.
+- Kafka-format event export, Python publisher, deduplicating SQLite inbox and Redpanda local compose example.
+- **New local risk gateway:** FastAPI limit-order validation and SQLite atomic cash/inventory reservation.
+- Idempotency keys, duplicate-order-ID rejection, simulated account balance checks, cancellation release and persistence after process restart.
+- Concurrent oversubscription test: up to 40 simultaneous sell attempts for 12 units, only 12 successful reservations.
+- GitHub Actions C++ and Python tests.
 
-## Build / verify without Kafka
+## Run matching and journal tests
 
-```bash
+\`\`\`bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 python3 -m unittest discover -s tests -p 'test_*.py' -v
-./build/journal_demo /tmp/tradeloop-demo.journal
-python3 -m bridge.publish --journal /tmp/tradeloop-demo.journal --dry-run
-```
+\`\`\`
 
-## Try Kafka locally
+## Run *local-only* FastAPI prototype
 
-See [bridge/README.md](bridge/README.md) for the Docker broker, Kafka producer and SQLite inbox steps. Kafka is *not* started in standard CI: passing tests do not assert live broker delivery.
+\`\`\`bash
+python3 -m pip install -r gateway/requirements.txt
+python3 -m pytest tests/test_gateway.py -q
+TRADELOOP_GATEWAY_DB=/tmp/tradeloop-risk.sqlite3 uvicorn gateway.api:app --host 127.0.0.1 --port 8000
+\`\`\`
 
-## Architecture roadmap
+Open http://127.0.0.1:8000/docs for the OpenAPI interface. Create fictional accounts with \`POST /demo/accounts\`, then reserve limit orders with \`POST /orders/reserve\`, or cancel with \`POST /orders/{order_id}/cancel?account=...\`.
 
-1. ✅ C++17 matching engine and independent reference tests.
-2. ✅ Local durable command journal and deterministic replay.
-3. 🟨 Kafka event bridge with deterministic replay and consumer idempotency. **Remaining:** live admission gateway, pre-trade reservations, durable cross-service publication/ordering and actual Kafka integration testing.
-4. ⬜ PostgreSQL double-entry settlement with unique fill IDs and invariants.
-5. ⬜ Positions, P&L, WebSocket feed and React trading terminal.
-6. ⬜ Fault injection, reconciliation, monitoring and end-to-end benchmarks.
+**Security and correctness limitations:** This is a prototype without user authentication; only use the loopback interface, never a public Render endpoint. Reservations do not yet place orders into the matcher, produce Kafka events, consume fills, move money, or settle trades. The cancellation endpoint only cancels reservations in this gateway; it does not cancel anything in a matching engine. Market orders are intentionally rejected until bounded risk checks are defined. Do not claim end-to-end recovery or financial invariants yet.
 
-## Claims and limitations
+## Roadmap
 
-See [docs/DESIGN.md](docs/DESIGN.md). This is a technical simulator, **not a real exchange**. The benchmark is engine-only. We have **not** established exactly-once financial settlement, no-heap-allocation matching, successful broker E2E delivery, or recovery after a multi-service outage. Replaying publication may duplicate Kafka records; only downstream idempotent effects can eliminate duplicates from a projection.
+1. ✅ C++ matching engine and reference tests.
+2. ✅ Durable local journal and deterministic replay.
+3. 🟨 Kafka bridge and SQLite risk gateway: independently tested; **service-to-service handoff pending**.
+4. ⬜ Transactional PostgreSQL settlement, unique fill IDs and zero-imbalance checks.
+5. ⬜ Positions, mark-to-market P&L, WebSockets and React trading screen.
+6. ⬜ Integrated fault injection, recovery, observability and load benchmarks.
+
+See [docs/DESIGN.md](docs/DESIGN.md) and [bridge/README.md](bridge/README.md) for assumptions and implementation boundaries.
