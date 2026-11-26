@@ -64,3 +64,15 @@ A reproducible `tools/benchmark_suite.py` suite ran three **independent trials**
 | 50 | 256.600 | 4.584 ms |
 
 **Scope caution:** One fictional trade is one resting sell limit plus one crossing buy limit order. Measurements include SQLite transactions and repeatedly launching/replaying the C++ matching subprocess in a sequential GitHub-hosted CI runner; they exclude Kafka, authoritative PostgreSQL mode, REST/WebSocket network latency, concurrent bots and sustained loads. The benchmark slows with larger history. These are not high-frequency trading or real-exchange performance figures, and should not be confused with the C++ engine-only microbenchmark. Median p99 refers to the median of the three independent trial p99 values, not one global p99.
+
+## Matching response-path A/B optimisation (Nov 26, 2026)
+
+Commit [0d05b93e](https://github.com/olabs123-hue/TradeLoop/commit/0d05b93e3f6edde58698fbf7c8e2f96f69e7376d) added `matching_session --skip-output N`: the engine still replays every historical command in C++ in the same deterministic order but only emits JSON for the newly appended command. Python validates that precisely one final record was returned. Both new-order and cancellation outcomes are compared against the original full-output protocol.
+
+A **same-machine paired A/B CI experiment** ([workflow 45847822409](https://github.com/olabs123-hue/TradeLoop/actions/runs/45847822409)) alternated legacy/full-output and skip-output calls with **500 identical historical commands, seven paired trials**:
+
+- Matcher stdout: **38,982 to 112 bytes**, **99.71% reduction**.
+- Median C++ subprocess completion: **2.220 ms (full) versus 1.593 ms (last-only)**, **1.393× faster in this isolated test**.
+- Final command JSON, including price-time matching outcome and fill IDs: **identical**.
+
+**Strict scope:** This is a paired benchmark of subprocess startup, C++ replay and JSON response, **not** total trade-settlement or Kafka/PostgreSQL processing time. Separate end-to-end CI runs after this change were slower than the pre-change end-to-end run. Do not claim a full-platform throughput gain without a controlled, paired before/after trial under matched runner conditions. The architecture still replays the full command history on every request and cannot claim constant-time execution, zero allocations or HFT latency.
