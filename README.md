@@ -78,3 +78,17 @@ The terminal includes a sandboxed **Test isolated SIGKILL recovery** control tha
 ## Local invariant audit
 
 `GET /api/invariant-audit` now checks each fill's exact four ledger postings, per-account starting balances versus ledger deltas, reservation totals against open orders, command/order alignment, and missing or unexpected outbox IDs. Tests intentionally tamper with a balanced-looking ledger and confirm detection. This check is **local SQLite only**: it cannot prove Kafka delivery or the PostgreSQL projection is current.
+
+
+## Optional shared demonstration access key
+
+A **single shared demo key**, not individual user accounts or authorization, can be configured:
+
+\`\`\`bash
+export TRADELOOP_DEMO_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+uvicorn exchangeapp.api:app --host 127.0.0.1 --port 8000
+\`\`\`
+
+REST calls to \`/api/*\` and \`/metrics\` require \`Authorization: Bearer <token>\`. WebSocket state updates require the \`tradeloop-auth.<token>\` subprotocol. Enter the key in the trading terminal's **DEMO ACCESS** panel; it is kept only in browser session storage. The default empty key retains the **loopback-only unauthenticated demo** for local CI, and is never safe for public deployment.
+
+**Security limitations:** A shared key gives any holder all demo accounts; it does not provide tenant isolation, strong user login, session expiration, key rotation, or a production-ready deployment. WebSocket subprotocol headers reveal the token to termination proxies unless TLS and access-log redaction are configured. Avoid using this for real account data. The key must be 24–128 URL-safe characters. Do not expose the demo publicly.

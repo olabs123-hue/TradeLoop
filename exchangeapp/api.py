@@ -2,13 +2,15 @@
 import asyncio
 import os
 import time
+import hmac
+import re
 from fastapi import FastAPI, HTTPException, WebSocket
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from typing import Literal
 from .core import Exchange, TradingError
 from prometheus_client import Counter, Histogram, Gauge, generate_latest, CONTENT_TYPE_LATEST
-from fastapi.responses import Response
+from fastapi.responses import Response, JSONResponse
 
 ORDERS = Counter("tradeloop_demo_orders_submitted_total", "Submitted demo orders")
 REJECTED = Counter("tradeloop_demo_orders_rejected_total", "Rejected demo orders")
@@ -32,12 +34,28 @@ def create_app(db_path=None, matcher=None):
     app=FastAPI(title='TradeLoop — Fictional Trading Demo',version='0.5.0')
     exchange=Exchange(db_path or os.getenv('TRADELOOP_DB','tradeloop-demo.sqlite3'),matcher)
     app.state.exchange=exchange
+    demo_token=os.environ.get('TRADELOOP_DEMO_TOKEN','')
+    if demo_token and not re.fullmatch(r'[A-Za-z0-9_-]{24,128}',demo_token):
+        raise RuntimeError('TRADELOOP_DEMO_TOKEN must be 24-128 URL-safe characters')
+    # A shared demo access key is not individual user authentication.
+    # Keeping the default open mode is intended strictly for loopback-only Docker Compose.
+    @app.middleware('http')
+    async def protect_simulation_routes(request,call_next):
+        if demo_token and (request.url.path.startswith('/api/') or request.url.path=='/metrics'):
+            candidate=request.headers.get('authorization','')
+            if not hmac.compare_digest(candidate,'Bearer '+demo_token):
+                return JSONResponse({'detail':'Demo access key required'},status_code=401,
+                                    headers={'Cache-Control':'no-store'})
+        response=await call_next(request)
+        if request.url.path.startswith('/api/'):
+            response.headers['Cache-Control']='no-store'
+        return response
     def invoke(fn,*args):
         try: return fn(*args)
         except TradingError as exc: raise HTTPException(status_code=exc.status,detail=str(exc)) from exc
 
     @app.get('/api/health')
-    def health(): return {'status':'ok','mode':'simulation-only','matching_engine':'C++17','settlement':'sqlite-demo','authenticated':False}
+    def health(): return {'status':'ok','mode':'simulation-only','matching_engine':'C++17','settlement':'sqlite-demo','authenticated':bool(demo_token),'security_scope':'shared demo key; not per-account isolation'}
     @app.post('/api/accounts',status_code=201)
     def account(x:AccountCreate): return invoke(exchange.seed,x.account,x.cash,x.inventory)
     @app.post('/api/orders',status_code=201)
@@ -76,7 +94,15 @@ def create_app(db_path=None, matcher=None):
     def state(): return invoke(exchange.state)
     @app.websocket('/ws/state')
     async def websocket(ws:WebSocket):
-        await ws.accept()
+        if demo_token:
+            protocols=[x.strip() for x in ws.headers.get('sec-websocket-protocol','').split(',')]
+            expected='tradeloop-auth.'+demo_token
+            if not any(hmac.compare_digest(p,expected) for p in protocols):
+                await ws.close(code=1008)
+                return
+            await ws.accept(subprotocol='tradeloop')
+        else:
+            await ws.accept()
         previous=None
         try:
             while True:
