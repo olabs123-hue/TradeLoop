@@ -1,0 +1,136 @@
+#include "tradeloop/matching_engine.hpp"
+
+#include <algorithm>
+#ifdef NDEBUG
+#undef NDEBUG  // Keep assertions enabled in Release/CI.
+#endif
+#include <cassert>
+#include <cstdint>
+#include <iostream>
+#include <random>
+#include <vector>
+
+using namespace tradeloop;
+
+// Deliberately simpler O(n) oracle: independent of production map/list index.
+struct ReferenceBook {
+    struct Entry { OrderId id; Side side; Price price; Quantity remaining; std::uint64_t arrival; };
+    std::vector<Entry> resting;
+    std::vector<OrderId> used;
+    std::uint64_t seq = 0;
+    std::uint64_t trade = 1;
+    SubmitResult submit(const NewOrder& x) {
+        SubmitResult r;
+        if (!x.id || !x.quantity || (x.type == OrderType::Limit && x.price <= 0)) return r;
+        if (std::find(used.begin(), used.end(), x.id) != used.end()) return r;
+        used.push_back(x.id);
+        r.status = OrderStatus::Accepted;
+        Quantity left = x.quantity;
+        while (left) {
+            std::size_t best = resting.size();
+            for (std::size_t i = 0; i < resting.size(); ++i) {
+                const auto& e = resting[i];
+                if (e.side == x.side) continue;
+                if (x.type == OrderType::Limit &&
+                    (x.side == Side::Buy ? e.price > x.price : e.price < x.price)) continue;
+                if (best == resting.size() ||
+                    (x.side == Side::Buy ? e.price < resting[best].price : e.price > resting[best].price) ||
+                    (e.price == resting[best].price && e.arrival < resting[best].arrival)) best = i;
+            }
+            if (best == resting.size()) break;
+            auto& maker = resting[best];
+            const auto qty = std::min(left, maker.remaining);
+            r.trades.push_back({trade++, maker.id, x.id, maker.price, qty});
+            left -= qty;
+            maker.remaining -= qty;
+            if (!maker.remaining) resting.erase(resting.begin() + static_cast<std::ptrdiff_t>(best));
+        }
+        r.filled = x.quantity - left;
+        if (x.type == OrderType::Limit && left) {
+            resting.push_back({x.id, x.side, x.price, left, seq++});
+            r.resting = left;
+        } else r.canceled = left;
+        return r;
+    }
+    bool cancel(OrderId id) {
+        auto it = std::find_if(resting.begin(), resting.end(), [id](const Entry& e){return e.id == id;});
+        if (it == resting.end()) return false;
+        resting.erase(it);
+        return true;
+    }
+    std::vector<Level> levels(Side side) const {
+        std::vector<Level> out;
+        for (const auto& x : resting) {
+            if (x.side != side) continue;
+            auto it = std::find_if(out.begin(), out.end(), [&](const Level& y){return y.price == x.price;});
+            if (it == out.end()) out.push_back({x.price, x.remaining});
+            else it->quantity += x.remaining;
+        }
+        std::sort(out.begin(), out.end(), [side](const Level& a, const Level& b){
+            return side == Side::Buy ? a.price > b.price : a.price < b.price;
+        });
+        return out;
+    }
+};
+
+void explicit_tests() {
+    MatchingEngine m;
+    assert(m.submit({1, Side::Sell, OrderType::Limit, 100, 7}).resting == 7);
+    assert(m.submit({2, Side::Sell, OrderType::Limit, 100, 5}).resting == 5);
+    auto r = m.submit({3, Side::Buy, OrderType::Limit, 101, 9});
+    assert(r.status == OrderStatus::Accepted && r.filled == 9 && r.resting == 0);
+    assert(r.trades.size() == 2 && r.trades[0].maker_id == 1 && r.trades[0].quantity == 7);
+    assert(r.trades[1].maker_id == 2 && r.trades[1].quantity == 2);
+    assert(m.asks() == std::vector<Level>({{100, 3}}));
+    assert(!m.cancel(1) && m.cancel(2) && !m.cancel(2));
+    assert(m.asks().empty());
+    assert(m.submit({1, Side::Sell, OrderType::Limit, 10, 1}).status == OrderStatus::Rejected);
+    assert(m.submit({4, Side::Buy, OrderType::Market, 0, 9}).canceled == 9);
+    assert(!m.contains(4));
+    assert(m.submit({5, Side::Buy, OrderType::Limit, 0, 1}).status == OrderStatus::Rejected);
+    assert(m.submit({6, Side::Buy, OrderType::Limit, 100, 0}).status == OrderStatus::Rejected);
+    MatchingEngine price;
+    price.submit({1, Side::Sell, OrderType::Limit, 102, 1});
+    price.submit({2, Side::Sell, OrderType::Limit, 101, 1});
+    assert(price.submit({3, Side::Buy, OrderType::Market, 0, 1}).trades[0].maker_id == 2);
+    assert(price.submit({4, Side::Buy, OrderType::Limit, 101, 1}).resting == 1);
+    assert(price.bids()[0].price == 101 && price.asks()[0].price == 102);
+}
+
+void randomized_reference_comparison() {
+    std::mt19937_64 rng(0x7ADEC0DE);
+    for (int round = 0; round < 50; ++round) {
+        MatchingEngine actual;
+        ReferenceBook reference;
+        std::uint64_t next_id = 1;
+        for (int step = 0; step < 200; ++step) {
+            if ((rng() % 5 == 0) && next_id > 1) {
+                auto id = 1 + rng() % (next_id - 1);
+                assert(actual.cancel(id) == reference.cancel(id));
+            } else {
+                NewOrder x;
+                x.id = next_id++;
+                x.side = rng() % 2 ? Side::Buy : Side::Sell;
+                x.type = rng() % 6 == 0 ? OrderType::Market : OrderType::Limit;
+                x.price = 90 + static_cast<Price>(rng() % 21);
+                x.quantity = 1 + rng() % 10;
+                const auto a = actual.submit(x);
+                const auto b = reference.submit(x);
+                assert(a.status == b.status && a.trades == b.trades);
+                assert(a.filled == b.filled && a.resting == b.resting && a.canceled == b.canceled);
+            }
+            assert(actual.bids(100) == reference.levels(Side::Buy));
+            assert(actual.asks(100) == reference.levels(Side::Sell));
+            assert(actual.resting_order_count() == reference.resting.size());
+            if (!actual.bids().empty() && !actual.asks().empty()) {
+                assert(actual.bids()[0].price < actual.asks()[0].price);
+            }
+        }
+    }
+}
+
+int main() {
+    explicit_tests();
+    randomized_reference_comparison();
+    std::cout << "PASS: explicit cases + 10,000 deterministic randomized operations vs independent reference\n";
+}

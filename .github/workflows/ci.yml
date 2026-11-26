@@ -1,0 +1,17 @@
+name: C++ Matching Engine CI
+on:
+  push:
+  pull_request:
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Compile
+        run: cmake --build build --parallel 2
+      - name: Run deterministic reference-model tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Run synthetic engine-only benchmark (informational)
+        run: ./build/engine_benchmark

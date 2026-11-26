@@ -1,0 +1,133 @@
+#include "tradeloop/matching_engine.hpp"
+
+#include <algorithm>
+#include <limits>
+#include <stdexcept>
+
+namespace tradeloop {
+
+void MatchingEngine::add_resting(const NewOrder& order, Quantity remainder) {
+    if (order.side == Side::Buy) {
+        auto& queue = bids_[order.price];
+        queue.push_back({order.id, remainder});
+        index_.emplace(order.id, Location{order.side, order.price, std::prev(queue.end())});
+    } else {
+        auto& queue = asks_[order.price];
+        queue.push_back({order.id, remainder});
+        index_.emplace(order.id, Location{order.side, order.price, std::prev(queue.end())});
+    }
+}
+
+SubmitResult MatchingEngine::submit(const NewOrder& order) {
+    SubmitResult result;
+    if (order.id == 0 || order.quantity == 0) {
+        result.reason = "order ID and quantity must be positive";
+        return result;
+    }
+    if (order.type == OrderType::Limit && order.price <= 0) {
+        result.reason = "limit order price must be positive";
+        return result;
+    }
+    if (seen_ids_.find(order.id) != seen_ids_.end()) {
+        result.reason = "duplicate order ID";
+        return result;
+    }
+    // In the future gateway, risk checks and durable command admission happen before calling submit.
+    seen_ids_.insert(order.id);
+    result.status = OrderStatus::Accepted;
+    Quantity remaining = order.quantity;
+
+    if (order.side == Side::Buy) {
+        while (remaining && !asks_.empty()) {
+            auto best = asks_.begin();
+            if (order.type == OrderType::Limit && best->first > order.price) break;
+            auto& queue = best->second;
+            auto& maker = queue.front();
+            const Quantity matched = std::min(remaining, maker.remaining);
+            result.trades.push_back({next_trade_id_++, maker.id, order.id, best->first, matched});
+            remaining -= matched;
+            maker.remaining -= matched;
+            if (maker.remaining == 0) {
+                index_.erase(maker.id);
+                queue.pop_front();
+                if (queue.empty()) asks_.erase(best);
+            }
+        }
+    } else {
+        while (remaining && !bids_.empty()) {
+            auto best = bids_.begin();
+            if (order.type == OrderType::Limit && best->first < order.price) break;
+            auto& queue = best->second;
+            auto& maker = queue.front();
+            const Quantity matched = std::min(remaining, maker.remaining);
+            result.trades.push_back({next_trade_id_++, maker.id, order.id, best->first, matched});
+            remaining -= matched;
+            maker.remaining -= matched;
+            if (maker.remaining == 0) {
+                index_.erase(maker.id);
+                queue.pop_front();
+                if (queue.empty()) bids_.erase(best);
+            }
+        }
+    }
+    result.filled = order.quantity - remaining;
+    if (order.type == OrderType::Limit && remaining) {
+        add_resting(order, remaining);
+        result.resting = remaining;
+    } else {
+        result.canceled = remaining; // market orders are immediate-or-cancel
+    }
+    return result;
+}
+
+bool MatchingEngine::cancel(OrderId id) {
+    auto location = index_.find(id);
+    if (location == index_.end()) return false;
+    const auto side = location->second.side;
+    const auto price = location->second.price;
+    if (side == Side::Buy) {
+        auto level = bids_.find(price);
+        if (level == bids_.end()) throw std::logic_error("missing bid level");
+        level->second.erase(location->second.it);
+        if (level->second.empty()) bids_.erase(level);
+    } else {
+        auto level = asks_.find(price);
+        if (level == asks_.end()) throw std::logic_error("missing ask level");
+        level->second.erase(location->second.it);
+        if (level->second.empty()) asks_.erase(level);
+    }
+    index_.erase(location);
+    return true;
+}
+
+std::vector<Level> MatchingEngine::bids(std::size_t max_levels) const {
+    std::vector<Level> out;
+    for (const auto& [price, queue] : bids_) {
+        if (out.size() >= max_levels) break;
+        Quantity total = 0;
+        for (const auto& order : queue) {
+            if (order.remaining > std::numeric_limits<Quantity>::max() - total)
+                throw std::overflow_error("aggregate bid quantity overflow");
+            total += order.remaining;
+        }
+        out.push_back({price, total});
+    }
+    return out;
+}
+
+std::vector<Level> MatchingEngine::asks(std::size_t max_levels) const {
+    std::vector<Level> out;
+    for (const auto& [price, queue] : asks_) {
+        if (out.size() >= max_levels) break;
+        Quantity total = 0;
+        for (const auto& order : queue) {
+            if (order.remaining > std::numeric_limits<Quantity>::max() - total)
+                throw std::overflow_error("aggregate ask quantity overflow");
+            total += order.remaining;
+        }
+        out.push_back({price, total});
+    }
+    return out;
+}
+
+} // namespace tradeloop

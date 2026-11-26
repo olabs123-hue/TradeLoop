@@ -1,0 +1,88 @@
+#pragma once
+
+#include <cstdint>
+#include <list>
+#include <map>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace tradeloop {
+
+using OrderId = std::uint64_t;
+using Price = std::int64_t;   // integer price ticks (never floating point)
+using Quantity = std::uint64_t;
+
+enum class Side { Buy, Sell };
+enum class OrderType { Limit, Market };
+enum class OrderStatus { Accepted, Rejected };
+
+struct NewOrder {
+    OrderId id{};
+    Side side{Side::Buy};
+    OrderType type{OrderType::Limit};
+    Price price{};           // price must be > 0 for limit orders; ignored for market orders
+    Quantity quantity{};
+};
+
+struct Trade {
+    std::uint64_t trade_id{};
+    OrderId maker_id{};
+    OrderId taker_id{};
+    Price price{};           // resting maker price
+    Quantity quantity{};
+    bool operator==(const Trade& o) const {
+        return trade_id == o.trade_id && maker_id == o.maker_id && taker_id == o.taker_id &&
+               price == o.price && quantity == o.quantity;
+    }
+};
+
+struct SubmitResult {
+    OrderStatus status{OrderStatus::Rejected};
+    std::string reason;
+    Quantity filled{};
+    Quantity resting{};
+    Quantity canceled{}; // unfilled market-order quantity, never posted to the book
+    std::vector<Trade> trades;
+};
+
+struct Level {
+    Price price{};
+    Quantity quantity{};
+    bool operator==(const Level& o) const { return price == o.price && quantity == o.quantity; }
+};
+
+class MatchingEngine {
+public:
+    SubmitResult submit(const NewOrder& order);
+    bool cancel(OrderId id);
+    std::vector<Level> bids(std::size_t max_levels = 10) const;
+    std::vector<Level> asks(std::size_t max_levels = 10) const;
+    std::size_t resting_order_count() const { return index_.size(); }
+    bool contains(OrderId id) const { return index_.find(id) != index_.end(); }
+
+private:
+    struct RestingOrder {
+        OrderId id;
+        Quantity remaining;
+    };
+    using Queue = std::list<RestingOrder>;
+    using BidBook = std::map<Price, Queue, std::greater<Price>>;
+    using AskBook = std::map<Price, Queue>;
+    struct Location {
+        Side side;
+        Price price;
+        Queue::iterator it;
+    };
+
+    BidBook bids_;
+    AskBook asks_;
+    std::unordered_map<OrderId, Location> index_;
+    std::unordered_set<OrderId> seen_ids_; // IDs cannot be reused, even after a fill/cancel
+    std::uint64_t next_trade_id_{1};
+
+    void add_resting(const NewOrder& order, Quantity remainder);
+};
+
+} // namespace tradeloop
