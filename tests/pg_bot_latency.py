@@ -232,7 +232,7 @@ def wait_for_reconciled_baseline(check_fn, pending_fn, get_errors,
     raise TimeoutError("projection did not reconcile preexisting events before bot start")
 
 
-def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
+def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot", use_pool=False):
     if not DSN:
         raise RuntimeError("requires TRADELOOP_PG_DSN for disposable integration database")
     if os.environ.get("TRADELOOP_DISPOSABLE_INTEGRATION") != "1":
@@ -248,8 +248,20 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
         conn.execute("SET search_path TO tradeloop_bot_projection")
         install(conn)
     stages_collector = StageMetrics()
+    connection_pool = None
+    if use_pool:
+        from psycopg_pool import ConnectionPool
+        from psycopg.rows import dict_row
+        connection_pool = ConnectionPool(
+            conninfo=DSN,
+            min_size=1, max_size=max(4, bots + 1),
+            kwargs={"autocommit": True, "row_factory": dict_row},
+            timeout=15,
+        )
+        connection_pool.wait(timeout=30)
     exchange = PostgresExchange(
-        DSN, MATCHER, timing_callback=stages_collector.record
+        DSN, MATCHER, timing_callback=stages_collector.record,
+        connection_pool=connection_pool,
     )
     outbox = TimedOutbox(DSN, stages_collector)
     pending_start = outbox.cursor()
@@ -373,6 +385,8 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
         stop.set()
         publish_thread.join(timeout=8)
         project_thread.join(timeout=8)
+        if connection_pool is not None:
+            connection_pool.close()
 
     if errors or not publisher_finished.is_set():
         raise RuntimeError("background failure: " + "; ".join(errors))
@@ -393,6 +407,7 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
         "scope": "disposable PG primary to live Kafka to PG projection; commit-return-to-projection timing with concurrent synthetic bot threads",
         "bots": bots, "trades_per_bot": trades_per_bot,
         "bot_prefix": bot_prefix,
+        "market_connection_pool_enabled": use_pool,
         "fills_observed": len(pairs),
         **timing,
         **stages,
@@ -411,8 +426,9 @@ def main():
     parser.add_argument("--trades-per-bot", type=int, default=8)
     parser.add_argument("--output", default="bot-lag-report.json")
     parser.add_argument("--bot-prefix", default="Bot")
+    parser.add_argument("--pool", action="store_true", help="reuse PG connections in opt-in fictional bot benchmark")
     args = parser.parse_args()
-    result = run(args.bots, args.trades_per_bot, bot_prefix=args.bot_prefix)
+    result = run(args.bots, args.trades_per_bot, bot_prefix=args.bot_prefix, use_pool=args.pool)
     Path(args.output).write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     print(json.dumps(result, indent=2, sort_keys=True))
 
