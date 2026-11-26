@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "mode": "synthetic-snapshot",
+  "instrument": "SIM-USD",
+  "currency": "SIM-CASH",
+  "caption": "Illustrative committed trading state; not live market data or a broker",
+  "accounts": [
+    {
+      "id": "DemoBuyer",
+      "cash": 900,
+      "inventory": 1,
+      "seed_cash": 1000,
+      "seed_inventory": 0
+    },
+    {
+      "id": "DemoSeller",
+      "cash": 100,
+      "inventory": 1,
+      "seed_cash": 0,
+      "seed_inventory": 2
+    }
+  ],
+  "orders": [
+    {
+      "id": 1,
+      "account": "DemoSeller",
+      "side": "sell",
+      "limit_price": 100,
+      "quantity": 2,
+      "remaining": 1,
+      "status": "open"
+    },
+    {
+      "id": 2,
+      "account": "DemoBuyer",
+      "side": "buy",
+      "limit_price": 101,
+      "quantity": 1,
+      "remaining": 0,
+      "status": "filled"
+    }
+  ],
+  "fills": [
+    {
+      "id": 1,
+      "maker": 1,
+      "taker": 2,
+      "buyer": "DemoBuyer",
+      "seller": "DemoSeller",
+      "price": 100,
+      "quantity": 1
+    }
+  ],
+  "ledger": [
+    {
+      "fill_id": 1,
+      "account": "DemoBuyer",
+      "asset": "CASH",
+      "delta": -100
+    },
+    {
+      "fill_id": 1,
+      "account": "DemoSeller",
+      "asset": "CASH",
+      "delta": 100
+    },
+    {
+      "fill_id": 1,
+      "account": "DemoBuyer",
+      "asset": "ASSET",
+      "delta": 1
+    },
+    {
+      "fill_id": 1,
+      "account": "DemoSeller",
+      "asset": "ASSET",
+      "delta": -1
+    }
+  ]
+}
