@@ -44,3 +44,11 @@ The engine now exposes `reserve_order_capacity(expected_orders)` to pre-size the
 The CI profiler now runs two identical seeded 100,000-order workloads, once with the default engine and once with `--reserve-orders`. Both create separate engines and run matching under their own process. Compare the JSON artifacts for p99, throughput, new calls and orders that made allocations. Standalone sequential CI runs are noisy and do **not** establish a reproducible speedup without repeated, paired measurement.
 
 The randomized reference-oracle test runs half its rounds with the capacity hint and half without, preserving the price-time matching results. The default engine behavior is unchanged and no reservation is imposed on API usage.
+
+## Reusable result-buffer experiment
+
+The new `MatchingEngine::submit_into(order, result)` overload clears the previous result while retaining its `std::vector<Trade>` capacity; the original `submit(order)` interface is preserved and now delegates to the same matching logic. This reduces repeated trade-vector allocation opportunities when a caller reuses its own pre-reserved result across operations. It does **not** preallocate book nodes or ID-index entries, and is not a zero-allocation solution.
+
+The reference-model test now compares seeded random command outcomes on both API paths and checks that a rejected order resets all previous result values. The engine profiler adds `--reuse-result` and CI runs a third configuration: pre-reserved ID indexes plus a pre-reserved trade-result vector. All result buffers are local and require caller synchronization; the engine remains single-writer.
+
+**Measurement caution:** The baseline and reuse modes have different result-storage lifetimes; vector clearing avoids allocations but may change the timing of deallocation. Compare measured allocations and latency carefully. All reported results are single-thread C++ engine measurements, not full trading-platform throughput.
