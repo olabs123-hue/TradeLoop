@@ -31,7 +31,12 @@ def summarize(reports: list[dict], rounds: int, trades_per_bot: int) -> dict:
                 r.get("fills_observed") != bots * trades_per_bot or
                 r.get("full_reconciliation_passed") is not True or
                 r.get("clamped_negative_samples") != 0 or
-                r.get("valid_nonnegative_lag_samples", 0) < 1):
+                r.get("valid_nonnegative_lag_samples", 0) < 1 or
+                r.get("baseline_reconciliation_passed") is not True or
+                r.get("baseline_primary_events") != r.get("baseline_projected_events") or
+                type(r.get("baseline_replay_seconds")) not in (int, float) or
+                not math.isfinite(r["baseline_replay_seconds"]) or
+                r["baseline_replay_seconds"] < 0):
                 raise AssertionError("invalid or incomplete individual bot-load experiment")
         p99s = [r.get("p99_ms") for r in subset]
         if any(type(p) not in (int, float) or not math.isfinite(p) or p < 0 for p in p99s):
@@ -47,6 +52,13 @@ def summarize(reports: list[dict], rounds: int, trades_per_bot: int) -> dict:
             "best_round_p99_ms": min(p99s),
             "range_ms": round(max(p99s) - min(p99s), 3),
             "all_reconciled": True,
+            "historical_replay_completed_before_timing": True,
+            "per_round_baseline_seconds": [
+                r["baseline_replay_seconds"] for r in subset
+            ],
+            "preexisting_primary_events_each_round": [
+                r["baseline_primary_events"] for r in subset
+            ],
         })
     return {
         "schema_version": 1,
