@@ -1,3 +1,5 @@
+> **Verified local portfolio status — 26 November 2026:** Real CI validated **720/720 paced fictional fills**, an additional **256/256 ABBA/BAAB pooled/unpooled fills**, **9 separate synthetic fault drills** including actual compiled C++ matcher-child SIGKILL, and **25/25 deterministic event-state replays**. Prometheus/Grafana and alert rules are tested **locally**, with recurring GitHub Actions checks. **No public trading backend, production p99 SLO, uniform automatic RTO or 24/7 hosted monitoring is claimed.** [Read the full claim-by-claim evidence and CV-safe description](docs/VERIFIED_PORTFOLIO_RELEASE.md). The separate Render read-only static preview has **not successfully deployed**.
+
 > **New opt-in local settlement mode:** [transaction-fenced persistent C++ matcher](docs/FENCED_MATCHER.md) processes fictional orders within SQLite's serialized writer transaction. In a paired 40-trade CI experiment, median local settlement took **149.115 ms** versus **254.048 ms** with fresh-process replay (**1.704×**). This is not PostgreSQL/Kafka or network throughput; default services remain unchanged. Public deployment is **not approved**.
 
 > **Experimental warm matching worker:** [persistent C++ mirror](docs/PERSISTENT_MATCHER.md) safely tracks only committed SQLite commands. [Paired CI benchmark](https://github.com/olabs123-hue/TradeLoop/actions/runs/45848906758) measured **4.614x faster matching/IPC processing** than restarting the engine for each of 120 commands. This is **not a full-platform throughput gain**; the worker is not authoritative.
@@ -38,7 +40,7 @@ Or use `cmake -S . -B build && cmake --build build`, `pip install -r exchangeapp
 
 - C++ matching: integer ticks, FIFO price-time priority, maker-price fills, limit/market orders and cancellations; seeded independent reference-model tests.
 - Local fsync journal: command order, checksums, single-writer lock, restart replay and deterministic digest.
-- Kafka bridge: stable JSON event IDs, replay exporter, mock producer and deduplicating inbox; **live Kafka not tested in CI**.
+- Kafka bridge: stable JSON event IDs, replay exporter, mock producer and deduplicating inbox; live Kafka is independently tested in the PostgreSQL-primary integration mode.
 - Risk gateway: separate local FastAPI reservations with idempotency and concurrent limit checks.
 - **Integrated simulation:** C++ matching session invoked from a SQLite transaction, atomic cash/inventory reservations, fill settlement, four balanced ledger postings per fill, durable event outbox, crash-before-commit rollback test, deterministic fresh-database replay audit.
 - React/TS terminal: live account display, buy/sell order tickets, order book, fills, positions and mark-to-market P&L (fixed synthetic mark), cancel, replay/invariant dashboard.
@@ -51,7 +53,7 @@ after building the local demo, launch `docker compose -f compose.full.yml up --b
 
 ### What is not done
 
-The integrated demo uses SQLite for authoritative settlement; Kafka/Postgres is an optional asynchronous replica, not the source of truth. It is not authenticated and should run only on localhost. No public deployment, real process kill tests, published throughput SLO, durable HA, or Grafana dashboard yet. The engine-only benchmark is not end-to-end performance. See [scope and release checklist](docs/INTEGRATED_DEMO.md).
+The integrated demo uses SQLite for authoritative settlement; Kafka/Postgres is an optional asynchronous replica, not the source of truth. It is not authenticated and should run only on localhost. No public trading deployment, production throughput SLO or durable HA. Real process kills, local Grafana and rule checks have been tested in additional opt-in CI modes; see the latest verified portfolio status above. The engine-only benchmark is not end-to-end performance. See [scope and release checklist](docs/INTEGRATED_DEMO.md).
 
 ### Run tests
 
@@ -119,7 +121,7 @@ docker compose -f compose.full.yml -f compose.pg_primary.yml up --build -d postg
 # http://127.0.0.1:8011
 ```
 
-The original SQLite demonstration remains the default. The PostgreSQL-authoritative events outbox is not yet connected to the existing SQLite Kafka publisher; do not claim a full PostgreSQL-authoritative Kafka trading pipeline. No public deployment is approved.
+The original SQLite demonstration remains the default. A separate PostgreSQL-authoritative Kafka publisher and independent projected ledger are tested in the opt-in integration workflow; this is not the default SQLite trading mode or a production pipeline. No public deployment is approved.
 
 ### PostgreSQL-primary outbox and failure checks
 
