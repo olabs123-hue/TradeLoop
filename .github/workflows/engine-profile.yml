@@ -3,14 +3,14 @@ on:
   push:
     paths:
       - 'engine/**'
-      - 'benchmarks/engine_profile.cpp'
+      - 'benchmarks/**'
       - 'tests/engine_tests.cpp'
       - 'CMakeLists.txt'
       - '.github/workflows/engine-profile.yml'
   pull_request:
     paths:
       - 'engine/**'
-      - 'benchmarks/engine_profile.cpp'
+      - 'benchmarks/**'
       - 'tests/engine_tests.cpp'
       - 'CMakeLists.txt'
       - '.github/workflows/engine-profile.yml'
@@ -36,6 +36,8 @@ jobs:
           ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --output artifacts/engine-profile-reserved.json
           ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --reuse-result --output artifacts/engine-profile-reused-result.json
           ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --reuse-result --recycle-nodes --output artifacts/engine-profile-recycled-nodes.json
+      - name: Verify bounded engine hot-path allocations
+        run: ./build/bounded_profile
       - name: Upload reproducible measurements
         if: always()
         uses: actions/upload-artifact@v4
