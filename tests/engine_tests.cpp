@@ -117,11 +117,30 @@ void reusable_result_tests() {
     assert(reusable.trades.capacity() == original_capacity);
 }
 
+void recyclable_fifo_tests() {
+    MatchingEngine engine;
+    engine.reserve_order_capacity(64);
+    engine.set_order_node_cache_limit(8);
+    assert(engine.submit({1, Side::Sell, OrderType::Limit, 100, 1}).resting == 1);
+    assert(engine.submit({2, Side::Sell, OrderType::Limit, 100, 1}).resting == 1);
+    assert(engine.cancel(1));
+    assert(engine.submit({3, Side::Sell, OrderType::Limit, 100, 1}).resting == 1);
+    auto matched = engine.submit({4, Side::Buy, OrderType::Limit, 100, 2});
+    assert(matched.trades.size() == 2);
+    assert(matched.trades[0].maker_id == 2 && matched.trades[1].maker_id == 3);
+    assert(engine.asks().empty());
+    engine.set_order_node_cache_limit(0);
+    assert(engine.submit({5, Side::Buy, OrderType::Limit, 99, 2}).resting == 2);
+    assert(engine.cancel(5));
+    assert(engine.resting_order_count() == 0);
+}
+
 void randomized_reference_comparison() {
     std::mt19937_64 rng(0x7ADEC0DE);
     for (int round = 0; round < 50; ++round) {
         MatchingEngine actual;
         if (round % 2 == 0) actual.reserve_order_capacity(200);
+        if (round % 3 == 0) actual.set_order_node_cache_limit(32);
         ReferenceBook reference;
         SubmitResult reusable;
         reusable.trades.reserve(64);
@@ -161,6 +180,7 @@ void randomized_reference_comparison() {
 int main() {
     explicit_tests();
     reusable_result_tests();
+    recyclable_fifo_tests();
     randomized_reference_comparison();
     std::cout << "PASS: explicit cases + 10,000 deterministic randomized operations vs independent reference\n";
 }
