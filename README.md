@@ -114,3 +114,15 @@ The experimental primary now has a separate `exchangeapp.pg_outbox` publisher to
 ### PostgreSQL-primary Kafka projection (experimental)
 
 Use `docker compose -f compose.full.yml -f compose.pg_primary.yml up --build -d postgres redpanda demo-pg outbox-pg projection-pg`. The dedicated `tradeloop.pgprimary.v1` topic carries committed primary events; a consumer rebuilds an **independent PostgreSQL schema** (`tradeloop_primary_projection`) with idempotent event IDs and Kafka offsets committed after the database transaction. The integration test compares all primary and projected balances and replays every event to verify deduplication. This is **not** HA, high throughput, account-scoped authentication, or production readiness.
+
+## Experimental multi-user simulation mode
+
+For **local-only** access with individual username/password authentication, configure `TRADELOOP_AUTH_DB` to a persistent path and **do not** set `TRADELOOP_DEMO_TOKEN`. Passwords are hashed with per-user salted scrypt, sessions are random opaque bearer tokens stored by hash, and sessions expire after eight hours. Each registration creates one account with fixed **fictional** opening balances; users cannot select other accounts for order submission or cancellation. REST state and WebSocket updates are scoped to the logged-in account; administrative operations, global ledger exports and metrics are disabled in this mode.
+
+```bash
+# Local Python app example, after compiling the matcher:
+export TRADELOOP_AUTH_DB=/tmp/tradeloop-users.sqlite3
+uvicorn exchangeapp.api:app --host 127.0.0.1 --port 8000
+```
+
+The React UI displays a sign-in/registration screen when this mode is active. This is an **experimental identity layer**, not a fully reviewed authentication service: session storage, shared SQLite identity database, missing MFA, rate limiting and recovery flow, no independently audited account isolation at the database-policy level, and no TLS reverse proxy prohibit safe public deployment. No real funds are accepted.

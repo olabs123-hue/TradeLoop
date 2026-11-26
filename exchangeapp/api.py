@@ -52,6 +52,8 @@ def create_app(db_path=None, matcher=None, pg_dsn=None):
         identity=Identity(auth_path)
     app.state.identity=identity
     demo_token=os.environ.get('TRADELOOP_DEMO_TOKEN','')
+    if demo_token and identity:
+        raise RuntimeError('Choose either shared-key mode or individual-user mode, not both')
     if demo_token and not re.fullmatch(r'[A-Za-z0-9_-]{24,128}',demo_token):
         raise RuntimeError('TRADELOOP_DEMO_TOKEN must be 24-128 URL-safe characters')
     # A shared demo access key is not individual user authentication.

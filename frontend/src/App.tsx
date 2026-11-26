@@ -26,7 +26,7 @@ export default function App(){
       const r=await post('/api/auth/login',{username:loginName,password:loginPassword});
       sessionStorage.setItem('tradeloop-user-token',r.access_token);
       setAccountUser(r.account);setSelected(r.account);setSignedIn(true);setActiveDemoToken(r.access_token);
-      setLoginPassword('');setInfo('Signed in. Accounts begin with zero simulated funds; a local operator must provision balances.');
+      setLoginPassword('');setInfo('Signed in with fictional practice balances. This is not real money.');
     }catch(e){setError((e as Error).message);}
   };
   const logout=async()=>{
@@ -66,7 +66,7 @@ export default function App(){
       <button className="primary buybg" onClick={()=>authenticate(false)}>Sign in</button>
       <button className="ghost" onClick={()=>authenticate(true)}>Create demo account</button>
     </div>{error&&<p className="alert error">{error}</p>}
-    <p className="warning">Registration creates a zero-balance account. A local operator must provision fictional funds before trading. This is not a live financial service.</p>
+    <p className="warning">Registration creates fixed fictional practice balances; no real money or deposits. This is not a live financial service.</p>
   </main>;
   return <div className="shell"><aside className="sidebar"><div className="logo"><span className="mark">↗</span><div>TRADE<span>LOOP</span><small>SIMULATION EXCHANGE</small></div></div>
     <div className="section-label">WORKSPACE</div><div className="navitem active">◈ &nbsp; Trading Terminal</div><div className="navitem">◫ &nbsp; Account Positions</div><div className="navitem">≋ &nbsp; Settlement Ledger</div>

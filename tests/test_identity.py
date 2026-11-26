@@ -24,11 +24,7 @@ def test_multiuser_session_and_account_authorization(tmp_path,monkeypatch):
         assert a['account']!=b['account']
         ha={'Authorization':'Bearer '+a['access_token']}
         hb={'Authorization':'Bearer '+b['access_token']}
-        # Fund only through internal provisioning; no HTTP funding endpoint.
-        # This bypass is possible only in server-side test code.
-        with app.state.exchange.tx() as db:
-            db.execute('UPDATE accounts SET cash=1000,seed_cash=1000 WHERE id=?',(a['account'],))
-            db.execute('UPDATE accounts SET inventory=10,seed_inventory=10 WHERE id=?',(b['account'],))
+        # Accounts are initialized with fixed simulated funds only.
         assert c.post('/api/orders',json={'account':b['account'],'request_key':'attack','side':'sell','price':100,'quantity':1},headers=ha).status_code==403
         assert c.post('/api/orders',json={'account':b['account'],'request_key':'sell','side':'sell','price':100,'quantity':2},headers=hb).status_code==201
         assert c.post('/api/orders',json={'account':a['account'],'request_key':'buy','side':'buy','price':100,'quantity':1},headers=ha).status_code==201
@@ -43,6 +39,15 @@ def test_multiuser_session_and_account_authorization(tmp_path,monkeypatch):
         assert c.post('/api/auth/logout',headers=ha).status_code==200
         assert c.get('/api/state',headers=ha).status_code==401
         assert c.get('/api/state',headers=hb).status_code==200
+        with pytest.raises(Exception):
+            with c.websocket_connect('/ws/state') as ws:
+                ws.receive_json()
+        with c.websocket_connect('/ws/state',subprotocols=['tradeloop','tradeloop-user.'+b['access_token']]) as ws:
+            snapshot=ws.receive_json()
+            assert len(snapshot['accounts'])==1
+            assert snapshot['accounts'][0]['id']==b['account']
+            assert snapshot['ledger']==[] and snapshot['events']==[]
+            assert all(x['account']==b['account'] for x in snapshot['orders'])
 
 def test_auth_is_opt_in(tmp_path,monkeypatch):
     monkeypatch.delenv('TRADELOOP_AUTH_DB',raising=False)

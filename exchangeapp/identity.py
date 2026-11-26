@@ -55,14 +55,15 @@ class Identity:
         account='U'+hashlib.sha256(username.encode()).hexdigest()[:24]
         salt=secrets.token_bytes(16)
         digest=self.hash_password(password,salt)
-        # Identity DB and exchange DB are separate: account creation first can
-        # leave an unclaimed *zero-balance* account if identity insertion fails.
+        # Fixed fictional starting balances are intentionally demo-only.
+        # Identity and exchange use separate DBs: failed identity inserts can
+        # leave an unclaimed demo account (to be reconciled by an operator).
         with self.tx() as db:
             if db.execute('SELECT 1 FROM users WHERE username=?',(username,)).fetchone():
                 raise AuthError('Username unavailable',409)
-            # No money can be minted by registration; account has 0 cash and 0 inventory.
+            # Simulator-only test funds; not deposited real money.
             try:
-                exchange.seed(account,0,0)
+                exchange.seed(account,10000,20)
             except Exception as exc:
                 raise AuthError('Account registration unavailable',503) from exc
             db.execute('INSERT INTO users VALUES(?,?,?,?)',(username,salt,digest,account))
