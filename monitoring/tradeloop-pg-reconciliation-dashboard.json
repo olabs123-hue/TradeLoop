@@ -8,7 +8,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "10s",
   "panels": [
     {
@@ -161,6 +161,27 @@
           "expr": "tradeloop_pg_reconcile_projected_fills",
           "refId": "B",
           "legendFormat": "Projected"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Kafka projection committed-offset lag",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 20
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "tradeloop_kafka_projection_offset_lag",
+          "refId": "A"
         }
       ]
     }
