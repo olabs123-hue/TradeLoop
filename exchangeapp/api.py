@@ -176,7 +176,8 @@ def create_app(db_path=None, matcher=None, pg_dsn=None):
             from .identity import AuthError
             headers=[x.strip() for x in ws.headers.get('sec-websocket-protocol','').split(',')]
             candidates=[x[len('tradeloop-user.'): ] for x in headers if x.startswith('tradeloop-user.')]
-            try: user=identity.resolve(candidates[0] if candidates else '')
+            session_token=candidates[0] if candidates else ''
+            try: user=identity.resolve(session_token)
             except AuthError:
                 await ws.close(code=1008)
                 return
@@ -184,6 +185,13 @@ def create_app(db_path=None, matcher=None, pg_dsn=None):
             previous=None
             try:
                 while True:
+                    # A WebSocket is long-lived. Logout/expiry must revoke its
+                    # ability to receive private account data without reconnect.
+                    try:
+                        user=identity.resolve(session_token)
+                    except AuthError:
+                        await ws.close(code=1008)
+                        return
                     snapshot=exchange.state()
                     owner=user['account']
                     # Strictly suppress all other accounts, orders and raw events.

@@ -48,6 +48,11 @@ def test_multiuser_session_and_account_authorization(tmp_path,monkeypatch):
             assert snapshot['accounts'][0]['id']==b['account']
             assert snapshot['ledger']==[] and snapshot['events']==[]
             assert all(x['account']==b['account'] for x in snapshot['orders'])
+            assert c.post('/api/auth/logout',headers=hb).status_code==200
+            from starlette.websockets import WebSocketDisconnect
+            with pytest.raises(WebSocketDisconnect) as disconnected:
+                ws.receive_json()
+            assert disconnected.value.code==1008
 
 def test_auth_is_opt_in(tmp_path,monkeypatch):
     monkeypatch.delenv('TRADELOOP_AUTH_DB',raising=False)
