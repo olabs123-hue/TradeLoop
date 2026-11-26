@@ -46,3 +46,16 @@ The isolated HTML preview now includes a text-based architecture walkthrough (Re
 Accessibility additions include a keyboard-visible skip link, visible focus outlines, semantic table captions, a labeled architecture sequence and reduced-motion styling. There is no client-side JavaScript, user tracking, live data connection or new write endpoint. Both the local FastAPI view and exported static HTML are checked in CI.
 
 Before publishing to any public site, separately verify hosting permissions and security controls. This upgrade changes neither the trading gateway nor its explicit public-deployment restriction.
+
+## Prepublication offline release audit
+
+For the exported two-file preview, run:
+
+```bash
+python -m portfolio_preview.export_static --output dist/portfolio-preview
+python -m portfolio_preview.release_audit --directory dist/portfolio-preview
+```
+
+The release auditor fails on unexpected files or symlinks, script/form/iframe elements, inline event handlers, remote images or unapproved external hosts, live trading API paths, credential markers, broken skip links, missing simulation disclosures, or an unbalanced synthetic ledger. It reports SHA-256 fingerprints for `index.html` and `snapshot.json`. The CI preview workflow runs this audit **before** uploading the artifact.
+
+**Limitations:** This is a source/artifact inspection only; it does not check hosting provider settings, deployed HTTP response headers, TLS configuration, caching, origin restrictions, content-security policy at the web server, external link availability or abuse prevention. It is not a penetration test and does not authorize publication. The artifact is still available through GitHub Actions, and the full trading gateway must not be exposed publicly.
