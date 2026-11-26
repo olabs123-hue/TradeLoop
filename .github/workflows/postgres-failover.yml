@@ -52,3 +52,53 @@ jobs:
       - name: Delete disposable test environment
         if: always()
         run: docker compose -f compose.pg-ha-lab.yml down -v
+
+  lab-controller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile matching engine
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+      - name: Install PostgreSQL test dependencies
+        run: python -m pip install "psycopg[binary]>=3.2,<4"
+      - name: Start disposable PostgreSQL primary and replica
+        run: docker compose -f compose.pg-ha-lab.yml up -d
+      - name: Set up replicated trading state
+        run: |
+          python -m tests.postgres_standby_drill prepare
+          python -m tests.postgres_standby_drill standby
+      - name: Fail closed while original primary remains healthy
+        env:
+          TRADELOOP_DISPOSABLE_HA_LAB: '1'
+        run: |
+          if python -m tests.pg_ha.guarded_failover auto; then
+            echo 'UNSAFE: promoted while original primary still healthy'
+            exit 1
+          fi
+          python -m tests.postgres_standby_drill standby
+      - name: Simulate a crashed primary
+        run: docker compose -f compose.pg-ha-lab.yml stop pg-ha-primary
+      - name: Automatically fence missing primary and promote caught-up standby
+        env:
+          TRADELOOP_DISPOSABLE_HA_LAB: '1'
+        run: python -m tests.pg_ha.guarded_failover auto
+      - name: Verify trading and replay after guarded lab promotion
+        run: python -m tests.postgres_standby_drill verify-promoted
+      - name: Confirm removed old primary cannot be inadvertently restarted
+        run: |
+          test -z "$(docker compose -f compose.pg-ha-lab.yml ps -aq pg-ha-primary)"
+          docker compose -f compose.pg-ha-lab.yml ps
+      - name: Controller diagnostics
+        if: failure()
+        run: |
+          docker compose -f compose.pg-ha-lab.yml ps -a
+          docker compose -f compose.pg-ha-lab.yml logs --tail 80
+      - name: Tear down all disposable services and data
+        if: always()
+        run: docker compose -f compose.pg-ha-lab.yml down -v
