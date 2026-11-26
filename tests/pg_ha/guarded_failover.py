@@ -35,7 +35,7 @@ def docker(*args: str) -> str:
 def primary_responding() -> bool:
     try:
         with connect(PRIMARY) as conn:
-            return bool(conn.execute("SELECT NOT pg_is_in_recovery()").fetchone()[0])
+            return bool(conn.execute("SELECT NOT pg_is_in_recovery() AS writable").fetchone()["writable"])
     except Exception:
         return False
 
@@ -49,7 +49,7 @@ def assert_ready_for_promotion() -> None:
     expected = json.loads(EVIDENCE.read_text())
     try:
         with connect(STANDBY) as conn:
-            if not conn.execute("SELECT pg_is_in_recovery()").fetchone()[0]:
+            if not conn.execute("SELECT pg_is_in_recovery() AS recovery").fetchone()["recovery"]:
                 raise RefusePromotion("Standby is already promoted; do not promote twice")
         current = snapshot(STANDBY)
     except RefusePromotion:
