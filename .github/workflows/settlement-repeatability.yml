@@ -6,6 +6,8 @@ on:
       - 'tests/test_pg_bot_repeatability.py'
       - 'tests/pg_bot_latency.py'
       - 'exchangeapp/pg_core.py'
+      - 'tests/test_pg_connection_pool.py'
+      - 'exchangeapp/requirements.txt'
       - 'tests/test_pg_market_lock_timing.py'
       - 'tests/test_settlement_stage_latency.py'
       - 'tests/test_settlement_operation_timing.py'
@@ -39,7 +41,7 @@ jobs:
       - name: Install broker/database Python dependencies
         run: python -m pip install -r exchangeapp/requirements.txt
       - name: Unit-test repeatability acceptance
-        run: python -m pytest tests/test_pg_bot_repeatability.py tests/test_pg_bot_timing.py tests/test_settlement_stage_latency.py tests/test_settlement_baseline.py tests/test_settlement_operation_timing.py tests/test_pg_market_lock_timing.py -q
+        run: python -m pytest tests/test_pg_bot_repeatability.py tests/test_pg_bot_timing.py tests/test_settlement_stage_latency.py tests/test_settlement_baseline.py tests/test_settlement_operation_timing.py tests/test_pg_market_lock_timing.py tests/test_pg_connection_pool.py -q
       - name: Start disposable Redpanda and PostgreSQL
         run: |
           docker compose -f compose.full.yml up -d --wait redpanda postgres
@@ -92,12 +94,30 @@ jobs:
         run: |
           mkdir -p benchmark-results
           python -m tests.pg_bot_repeatability --rounds 3 --trades-per-bot 8 --output benchmark-results/pg-bot-repeatability.json
+      - name: Exercise opt-in pooled PG market with real broker and reconciled ledger
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+          KAFKA_BOOTSTRAP: '127.0.0.1:9092'
+        run: |
+          python -m tests.pg_bot_latency --bots 4 --trades-per-bot 8 --bot-prefix PooledCI --pool --output benchmark-results/pg-pooled-market.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report=json.loads(Path('benchmark-results/pg-pooled-market.json').read_text())
+          assert report['market_connection_pool_enabled'] is True
+          assert report['fills_observed']==32
+          assert report['full_reconciliation_passed'] is True
+          print('PASS pooled PG market, 32 reconciled synthetic fills')
+          PY
       - name: Preserve every run and reconciliation outcome
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: tradeloop-settlement-repeatability-${{ github.run_id }}
-          path: benchmark-results/pg-bot-repeatability.json
+          path: |
+            benchmark-results/pg-bot-repeatability.json
+            benchmark-results/pg-pooled-market.json
           if-no-files-found: ignore
           retention-days: 30
       - name: Diagnose failed disposable integration
