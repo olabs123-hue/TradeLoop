@@ -1,4 +1,5 @@
 #include "tradeloop/matching_engine.hpp"
+#include "tradeloop/bounded_matching_engine.hpp"
 
 #include <algorithm>
 #ifdef NDEBUG
@@ -135,6 +136,66 @@ void recyclable_fifo_tests() {
     assert(engine.resting_order_count() == 0);
 }
 
+void bounded_capacity_tests() {
+    BoundedMatchingEngine bounded(2, 9);
+    SubmitResult out;
+    out.trades.reserve(2);
+    bounded.submit_into({1, Side::Sell, OrderType::Limit, 100, 2}, out);
+    assert(out.status == OrderStatus::Accepted);
+    bounded.submit_into({2, Side::Sell, OrderType::Limit, 100, 2}, out);
+    assert(out.status == OrderStatus::Accepted);
+    bounded.submit_into({3, Side::Buy, OrderType::Limit, 99, 1}, out);
+    assert(out.status == OrderStatus::Rejected && bounded.resting_order_count() == 2);
+    bounded.submit_into({3, Side::Buy, OrderType::Limit, 101, 4}, out);
+    assert(out.status == OrderStatus::Accepted && out.trades.size() == 2);
+    assert(out.trades[0].maker_id == 1 && out.trades[1].maker_id == 2);
+    assert(bounded.resting_order_count() == 0);
+    bounded.submit_into({3, Side::Buy, OrderType::Limit, 101, 1}, out);
+    assert(out.status == OrderStatus::Rejected && out.trades.empty());
+    bounded.submit_into({10, Side::Buy, OrderType::Limit, 101, 1}, out);
+    assert(out.status == OrderStatus::Rejected);
+    BoundedMatchingEngine small(2, 9);
+    SubmitResult unreserved;
+    small.submit_into({1, Side::Sell, OrderType::Limit, 100, 1}, unreserved);
+    assert(unreserved.status == OrderStatus::Rejected && small.resting_order_count() == 0);
+    unreserved.trades.reserve(2);
+    small.submit_into({1, Side::Sell, OrderType::Limit, 100, 1}, unreserved);
+    assert(unreserved.status == OrderStatus::Accepted);
+}
+
+void bounded_reference_comparison() {
+    std::mt19937_64 rng(0xB0ADED);
+    for (int round = 0; round < 50; ++round) {
+        BoundedMatchingEngine bounded(256, 512);
+        ReferenceBook reference;
+        SubmitResult out;
+        out.trades.reserve(256);
+        OrderId next_id = 1;
+        for (int step = 0; step < 200; ++step) {
+            if ((rng() % 5 == 0) && next_id > 1) {
+                const OrderId id = 1 + rng() % (next_id - 1);
+                assert(bounded.cancel(id) == reference.cancel(id));
+            } else {
+                const NewOrder x{next_id++,
+                    (rng() % 2 ? Side::Buy : Side::Sell),
+                    (rng() % 6 == 0 ? OrderType::Market : OrderType::Limit),
+                    static_cast<Price>(90 + rng() % 21),
+                    static_cast<Quantity>(1 + rng() % 10)};
+                bounded.submit_into(x, out);
+                const SubmitResult expected = reference.submit(x);
+                assert(out.status == expected.status);
+                assert(out.trades == expected.trades);
+                assert(out.filled == expected.filled);
+                assert(out.resting == expected.resting);
+                assert(out.canceled == expected.canceled);
+            }
+            assert(bounded.bids(100) == reference.levels(Side::Buy));
+            assert(bounded.asks(100) == reference.levels(Side::Sell));
+            assert(bounded.resting_order_count() == reference.resting.size());
+        }
+    }
+}
+
 void randomized_reference_comparison() {
     std::mt19937_64 rng(0x7ADEC0DE);
     for (int round = 0; round < 50; ++round) {
@@ -181,6 +242,8 @@ int main() {
     explicit_tests();
     reusable_result_tests();
     recyclable_fifo_tests();
+    bounded_capacity_tests();
+    bounded_reference_comparison();
     randomized_reference_comparison();
-    std::cout << "PASS: explicit cases + 10,000 deterministic randomized operations vs independent reference\n";
+    std::cout << "PASS: explicit cases + 10,000 standard and 10,000 bounded deterministic randomized operations vs independent reference\n";
 }
