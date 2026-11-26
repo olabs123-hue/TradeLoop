@@ -1,0 +1,1 @@
+"""TradeLoop development Kafka bridge."""

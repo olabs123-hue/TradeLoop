@@ -19,3 +19,5 @@ jobs:
           ./build/journal_demo /tmp/tradeloop-ci-journal
       - name: Run synthetic engine-only benchmark (informational)
         run: ./build/engine_benchmark
+      - name: Test Kafka bridge without running Kafka (mock producer)
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v

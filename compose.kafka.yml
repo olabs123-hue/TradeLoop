@@ -1,0 +1,22 @@
+# Local development Kafka-compatible broker (single node, no replication).
+# Start: docker compose -f compose.kafka.yml up -d
+services:
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.3.6
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp=1
+      - --memory=512M
+      - --reserve-memory=0M
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=internal://0.0.0.0:9093,external://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:9093,external://localhost:9092
+    ports:
+      - '127.0.0.1:9092:9092'
+    volumes:
+      - tradeloop_redpanda:/var/lib/redpanda/data
+volumes:
+  tradeloop_redpanda:
