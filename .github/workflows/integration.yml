@@ -35,6 +35,25 @@ jobs:
           TRADELOOP_INTEGRATION: '1'
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
         run: python -m pytest tests/test_postgres_primary.py -q -s
+      - name: Prepare committed orders for broker-outage drill
+        env:
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+          KAFKA_BOOTSTRAP: 'localhost:9092'
+        run: python -m tests.broker_restart_recovery prepare
+      - name: Stop the disposable Redpanda broker
+        run: docker compose -f compose.full.yml stop redpanda
+      - name: Verify failed publication does not advance PostgreSQL outbox
+        env:
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+          KAFKA_BOOTSTRAP: 'localhost:9092'
+        run: python -m tests.broker_restart_recovery offline
+      - name: Restart Redpanda
+        run: docker compose -f compose.full.yml up -d redpanda
+      - name: Verify outbox catch-up and full independent ledger projection
+        env:
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+          KAFKA_BOOTSTRAP: 'localhost:9092'
+        run: python -m tests.broker_restart_recovery recover
       - name: Container diagnostics on failure
         if: failure()
         run: |
