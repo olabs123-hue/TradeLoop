@@ -112,7 +112,7 @@ class PostgresExchange(Exchange):
             # still runs in its own transaction under the SAME global market
             # advisory lock. No live connection is shared simultaneously.
             connection = (self._connection_pool.connection()
-                          if self._connection_pool is not None
+                          if getattr(self, "_connection_pool", None) is not None
                           else psycopg.connect(
                               self.dsn, autocommit=True, row_factory=dict_row,
                               connect_timeout=10))
