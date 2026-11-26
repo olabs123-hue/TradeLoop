@@ -16,7 +16,7 @@ The proposed CV text is a **target**, not a statement of completed production en
 - Matching engine [run 45859383584](https://github.com/olabs123-hue/TradeLoop/actions/runs/45859383584)
 - Kafka / PG full integration and fault testing [run 45860886900](https://github.com/olabs123-hue/TradeLoop/actions/runs/45860886900)
 - Existing recovery and settled ledger evidence [CHAOS_MATRIX.md](CHAOS_MATRIX.md)
-- New disposable integration job writes `benchmark-results/pg-bot-lag.json`, `pg-bot-lag-8bots.json`, `pg-event-replays.json`, `consumer-kill.json`, `pg-midtransaction-crash.json`, `postgres-container-restart.json` and `cv-acceptance.json`. Treat these as **pending until passing CI**. Summary is generated only when all required artifacts verify.
+- New disposable integration job writes `benchmark-results/pg-bot-lag.json`, `pg-bot-lag-8bots.json`, `pg-event-replays.json`, `consumer-kill.json`, `pg-midtransaction-crash.json`, `postgres-container-restart.json` and `cv-acceptance.json`. All listed new checks passed in [GitHub Actions run 45865569257](https://github.com/olabs123-hue/TradeLoop/actions/runs/45865569257); summary is generated only when all required artifacts verify.
 - The bot benchmark now timestamps **every accepted fill immediately after its matching order returns**, not after the entire bot workload. It excludes (and counts) projections already completed before the caller's return instead of silently clamping negative samples. Its p99 is a nearest-rank percentile of nonnegative observations.
 - Run `python -m tests.pg_replay_matrix --trials 25` in disposable integration CI to reconstruct an identical saved committed-event snapshot in 25 independent decode/shuffle trials, requiring canonical state and hash equality each time.
 
@@ -25,3 +25,22 @@ The proposed CV text is a **target**, not a statement of completed production en
 The full simulator cannot be deployed to the open internet under current security controls; no Render service or URL is verified. The isolated static preview is an optional *separate* release, not a functional online exchange.
 
 **Never claim** zero allocations for the authoritative matching path, production exactly-once Kafka delivery, full-system microsecond latency, sustained low-p99 settlement across all bot counts, automatic self-healing with a general RTO, multiple Kafka disaster-recovery reconstructions, or a live Grafana installation without reproducing the corresponding tests and deployment checks.
+
+## Newly verified acceptance results — 26 November 2026
+
+The completed disposable [GitHub Actions integration run 45865569257](https://github.com/olabs123-hue/TradeLoop/actions/runs/45865569257) uploaded `tradeloop-original-cv-evidence-45865569257`. All the new measurements passed the fail-closed evidence check:
+
+| Experiment | Measured / verified outcome |
+|---|---|
+| PostgreSQL/Kafka projection, 4 concurrent bots × 8 trades | 32 reconciled fills; **3,986.088 ms p99** order-return-to-projection delay, 32 nonnegative samples |
+| PostgreSQL/Kafka projection, 8 concurrent bots × 8 trades | 64 reconciled fills; **398.262 ms p99**, 64 nonnegative samples |
+| Full committed event reconstruction | **25/25** independently decoded and shuffled event snapshots produced equal canonical state hashes and identical accounts, positions, fills, orders and ledger |
+| Client SIGKILL before commit | **3/3** unchanged state and invariant checks |
+| Kafka consumer SIGKILL after PostgreSQL projection but before Kafka offset commit | **1/1** redelivered fill skipped as duplicate, with balanced ledger |
+| PostgreSQL server SIGKILL midtransaction | **1/1** uncommitted fill rolled back and retry settled once |
+| Intentional PostgreSQL container stop/restart | **3/3** preserved committed state and ledger invariants |
+| Total counted fault experiments | **8/8** (3+1+1+3), each with its own failure mode |
+
+These are measurements of two **short, sequentially executed cohorts**, not sustained production loads, and they do not establish a scalable relationship between bot count and lag. The 8-bot p99 happened to be lower than the 4-bot p99; do not imply that concurrency improved latency. Recovery intervals depend on individual crash modes and must not be combined into a universal figure. All experimental balances are fictional.
+
+**Current original-spec conclusion:** implementation and lab acceptance for the components, replay and the enumerated fault experiments are verified; the unqualified zero-allocation authoritative matching path, stable end-to-end p99 under sustained load, full automatic production disaster recovery, continuously deployed observability, and the Render website remain **not completed**.
