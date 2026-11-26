@@ -1,5 +1,6 @@
 #include "tradeloop/matching_engine.hpp"
 #include "tradeloop/bounded_matching_engine.hpp"
+#include "tradeloop/indexed_bounded_matching_engine.hpp"
 
 #include <algorithm>
 #ifdef NDEBUG
@@ -210,6 +211,63 @@ void bounded_reference_comparison() {
     }
 }
 
+void indexed_bounded_tests() {
+    IndexedBoundedMatchingEngine e(8, 50, 90, 110);
+    SubmitResult r;
+    r.trades.reserve(8);
+    e.submit_into({1, Side::Sell, OrderType::Limit, 103, 2}, r);
+    e.submit_into({2, Side::Sell, OrderType::Limit, 100, 2}, r);
+    e.submit_into({3, Side::Sell, OrderType::Limit, 100, 3}, r);
+    assert(e.contains(1) && e.contains(2) && e.contains(3));
+    e.submit_into({4, Side::Buy, OrderType::Limit, 105, 6}, r);
+    assert(r.status == OrderStatus::Accepted && r.trades.size() == 3);
+    assert(r.trades[0].maker_id == 2 && r.trades[1].maker_id == 3);
+    assert(r.trades[2].maker_id == 1 && r.trades[2].quantity == 1);
+    assert(!e.contains(2) && !e.contains(3) && e.contains(1));
+    assert(e.cancel(1) && !e.contains(1));
+    e.submit_into({5, Side::Buy, OrderType::Limit, 99, 1}, r);
+    assert(r.status == OrderStatus::Accepted && e.contains(5));
+    assert(e.cancel(5) && !e.cancel(5));
+    e.submit_into({6, Side::Sell, OrderType::Limit, 500, 1}, r);
+    assert(r.status == OrderStatus::Rejected && !e.contains(6));
+    e.submit_into({6, Side::Sell, OrderType::Limit, 101, 1}, r);
+    assert(r.status == OrderStatus::Accepted && e.contains(6));
+    assert(e.asks() == std::vector<Level>({{101, 1}}));
+}
+void indexed_reference_comparison() {
+    std::mt19937_64 rng(0x1EDB00C);
+    for (int round=0; round<50; ++round) {
+        IndexedBoundedMatchingEngine indexed(256, 512, 80, 120);
+        ReferenceBook reference;
+        SubmitResult result;
+        result.trades.reserve(256);
+        OrderId next_id=1;
+        for (int step=0; step<200; ++step) {
+            if (next_id>1 && rng()%5==0) {
+                const auto id=1+rng()%(next_id-1);
+                assert(indexed.cancel(id)==reference.cancel(id));
+            } else {
+                const NewOrder order{
+                    next_id++,rng()%2?Side::Buy:Side::Sell,
+                    rng()%6==0?OrderType::Market:OrderType::Limit,
+                    static_cast<Price>(90+rng()%21),
+                    static_cast<Quantity>(1+rng()%10)
+                };
+                indexed.submit_into(order,result);
+                const auto expected=reference.submit(order);
+                assert(result.status==expected.status);
+                assert(result.trades==expected.trades);
+                assert(result.filled==expected.filled);
+                assert(result.resting==expected.resting);
+                assert(result.canceled==expected.canceled);
+            }
+            assert(indexed.bids(100)==reference.levels(Side::Buy));
+            assert(indexed.asks(100)==reference.levels(Side::Sell));
+            assert(indexed.resting_order_count()==reference.resting.size());
+        }
+    }
+}
+
 void randomized_reference_comparison() {
     std::mt19937_64 rng(0x7ADEC0DE);
     for (int round = 0; round < 50; ++round) {
@@ -258,6 +316,8 @@ int main() {
     recyclable_fifo_tests();
     bounded_capacity_tests();
     bounded_reference_comparison();
+    indexed_bounded_tests();
+    indexed_reference_comparison();
     randomized_reference_comparison();
     std::cout << "PASS: explicit cases + 10,000 standard and 10,000 bounded deterministic randomized operations vs independent reference\n";
 }
