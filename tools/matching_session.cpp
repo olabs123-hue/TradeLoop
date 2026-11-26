@@ -13,9 +13,10 @@ using namespace tradeloop;
 // thus only the just-submitted order/cancel is serialized.
 int main(int argc, char** argv) {
     std::size_t skip_output = 0;
-    if (argc != 1) {
+    const bool interactive = argc == 2 && std::string_view(argv[1]) == "--interactive";
+    if (argc != 1 && !interactive) {
         if (argc != 3 || std::string_view(argv[1]) != "--skip-output") {
-            std::cerr << "usage: matching_session [--skip-output N]\n";
+            std::cerr << "usage: matching_session [--skip-output N | --interactive]\n";
             return 2;
         }
         const auto value = std::string_view(argv[2]);
@@ -51,12 +52,14 @@ int main(int argc, char** argv) {
             }
             std::cout << "],\"resting\":" << result.resting
                       << ",\"filled\":" << result.filled << "}\n";
+            if (interactive) std::cout.flush();
         } else if (op == "C") {
             OrderId id;
             if (!(std::cin >> id)) return 2;
             const bool canceled=engine.cancel(id);
             if (emit)
                 std::cout << "{\"canceled\":" << (canceled?"true":"false") << "}\n";
+            if (interactive && emit) std::cout.flush();
         } else {
             return 2;
         }
