@@ -1,3 +1,6 @@
+
+> **Engineering status:** See [release-readiness audit](docs/RELEASE_READINESS.md) for tested components, PostgreSQL-primary setup, architecture and remaining public-deployment blockers.
+
 # TradeLoop — Trading & Settlement Simulator
 
 [![Integrated tests](https://github.com/olabs123-hue/TradeLoop/actions/workflows/ci.yml/badge.svg)](https://github.com/olabs123-hue/TradeLoop/actions/workflows/ci.yml) [![Kafka & PostgreSQL integration](https://github.com/olabs123-hue/TradeLoop/actions/workflows/integration.yml/badge.svg)](https://github.com/olabs123-hue/TradeLoop/actions/workflows/integration.yml) [![Docker smoke test](https://github.com/olabs123-hue/TradeLoop/actions/workflows/docker-smoke.yml/badge.svg)](https://github.com/olabs123-hue/TradeLoop/actions/workflows/docker-smoke.yml)
