@@ -67,3 +67,19 @@ This validates a **running local metrics endpoint**; Grafana dashboards and rule
 | Rejected submissions | **0** |
 
 All three performance figures now refer to one implementation and the **same** synthetic workload instead of mixing the default unrestricted engine's 100k-order throughput with the bounded prototype's allocation results. The `--profile-matching` mode times individual `IndexedBoundedMatchingEngine::submit_into` calls and divides the number of submissions by the sum of their measured durations. It excludes process input/output, cancel duration from throughput, FastAPI gateway, durable storage, Kafka and PostgreSQL. It is not process-wall throughput or end-to-end platform latency. The alternative is constrained to 512 simultaneous resting orders, tick prices 1..4096 and IDs 1..100000, and remains **opt-in**. A CI benchmark run is not a production service-level objective.
+
+## Sustained-performance gap: repeated short-run evidence
+
+A dedicated `.github/workflows/settlement-repeatability.yml` job now runs the **real PostgreSQL-primary → Redpanda → PostgreSQL-projection** pipeline for three independent 4-bot and three independent 8-bot cohorts, each bot placing eight fictional one-lot trades. Every cohort uses fresh named accounts and a new projection/consumer group. The experiment requires full account/fill/event/ledger reconciliation, reports each run's p99 **without omitting slow runs**, and publishes median/best/worst p99 and cross-run variability.
+
+Run locally against an explicitly disposable PostgreSQL/Redpanda stack:
+
+```bash
+TRADELOOP_DISPOSABLE_INTEGRATION=1 \
+TRADELOOP_PG_DSN='postgresql://tradeloop:tradeloop@localhost:5433/tradeloop' \
+KAFKA_BOOTSTRAP=localhost:9092 \
+python -m tests.pg_bot_repeatability --rounds 3 --trades-per-bot 8 \
+  --output benchmark-results/pg-bot-repeatability.json
+```
+
+This experiment is a **repeatability diagnostic**, not a sustained production performance test. It still has a single serialized advisory-locked PostgreSQL market, no steady-state controlled order-arrival rate, no independent hosts or system load calibration, and no production response-time guarantee. It must not turn noisy CI p99 numbers into an unqualified CV settlement-lag SLO. The report is only verified once its GitHub Actions workflow passes.
