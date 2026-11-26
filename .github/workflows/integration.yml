@@ -7,6 +7,8 @@ on:
       - 'exchangeapp/**'
       - 'bridge/**'
       - 'tests/test_postgres_primary.py'
+      - 'tests/pg_matcher_child_sigkill.py'
+      - 'tests/test_matcher_crash_evidence.py'
       - 'tests/pg_bot_latency.py'
       - 'tests/pg_replay_matrix.py'
       - 'tests/pg_metrics_live.py'
@@ -51,6 +53,13 @@ jobs:
           TRADELOOP_INTEGRATION: '1'
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
         run: python -m pytest tests/test_postgres_primary.py -q -s
+      - name: SIGKILL actual compiled matcher child and verify atomic PostgreSQL rollback and retry
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+        run: python -m tests.pg_matcher_child_sigkill
+      - name: Verify matcher-child fault evidence is fail-closed
+        run: python -m pytest tests/test_matcher_crash_evidence.py -q
       - name: Prepare committed orders for broker-outage drill
         env:
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
