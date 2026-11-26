@@ -55,6 +55,9 @@ struct Level {
 
 class MatchingEngine {
 public:
+    // Optional capacity hint for a known workload; never changes matching semantics.
+    // Reserve before the timed workload, not during latency measurement.
+    void reserve_order_capacity(std::size_t expected_orders);
     SubmitResult submit(const NewOrder& order);
     bool cancel(OrderId id);
     std::vector<Level> bids(std::size_t max_levels = 10) const;
