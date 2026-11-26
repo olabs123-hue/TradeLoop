@@ -90,3 +90,15 @@ The experimental `exchangeapp.matcher_mirror.CommittedMatcherMirror` process rea
 | Paired total speedup (fresh / persistent) | **4.614x** |
 
 Every C++ matching result agreed with the baseline. Scope includes SQLite command queries and C++ IPC for the mirror, and C++ subprocess launches/replay for the baseline. **Not a 4.61x trading platform throughput gain:** the actual FastAPI settlement path still uses a fresh process within each authoritative DB transaction. This experiment contains no Kafka, PostgreSQL authoritative settlement, network traversal, cross-process fencing, or atomic worker rollback.
+
+## Local SQLite transaction-fenced matcher — paired settlement benchmark (Nov 26, 2026)
+
+`exchangeapp.fenced_sqlite.FencedSQLiteExchange` is an **opt-in** experimental authoritative local SQLite execution mode: it uses `BEGIN IMMEDIATE` to serialize admission and ledger settlement, synchronizes its private long-running C++ worker against committed commands, and destroys/rebuilds speculative matcher state if a transaction rolls back or the worker dies. Regression tests cover cancellation, process-kill before commit, failed settlement, multiple exchange instances and concurrent threads; compare the full state hash and ledger invariants against the default matcher.
+
+The [paired benchmark run 45850164651](https://github.com/olabs123-hue/TradeLoop/actions/runs/45850164651) ran **3 paired trials**, each executing 40 complete fictional trades (80 orders), including matching, local SQLite transactions and ledger posting:
+
+- Fresh matcher: **254.048 ms** median per 40-trade trial.
+- Transaction-fenced warm matcher: **149.115 ms** median per 40-trade trial.
+- Measured ratio: **1.704×**. All final state hashes matched, and both modes passed independent ledger and deterministic replay checks.
+
+**Scope:** This is a single-host, sequential **SQLite** experiment, *not* full REST, Kafka, PostgreSQL-authoritative settlement or a production trading throughput claim. The worker remains private to its parent process; there is no distributed fencing or independent multi-node lease. The existing default and PostgreSQL primary paths are unchanged.

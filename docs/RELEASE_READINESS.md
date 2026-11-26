@@ -140,3 +140,13 @@ Any future persistent matching engine must preserve the atomicity boundary curre
 A [same-run experimental benchmark](https://github.com/olabs123-hue/TradeLoop/actions/runs/45848906758) showed **30.717 ms median total mirror synchronization versus 141.721 ms total repeated fresh replay** for 120 commands, over three trials (4.614x ratio). This is a controlled matching/IPC experiment, not end-to-end trade throughput.
 
 **Critical safety boundary:** the read-only mirror does not decide which order is admitted and never posts balances or fills. The authoritative SQLite and PostgreSQL exchange paths retain their transactional matching algorithm. A persistent worker that executes **uncommitted** orders could diverge if settlement rolls back; production-style replacement will need a durable cross-process protocol, fencing, fail/recovery reconciliation and integration tests before it can drive settlement.
+
+## Opt-in transaction-fenced persistent SQLite matcher
+
+The local-only `FencedSQLiteExchange` mode now performs actual fictional order matching and settlement with a **private persistent C++ child process**, fenced by SQLite's `BEGIN IMMEDIATE` write lock. The matcher validates the committed command prefix inside that transaction, appends one speculative order or cancellation, and the transaction commits the command, order, balances, fills and outbox together. Any failed transaction discards the private worker, preventing later commands from using rolled-back state; dead workers and changes committed by other processes are recovered by replaying committed commands.
+
+The [paired full local settlement benchmark](https://github.com/olabs123-hue/TradeLoop/actions/runs/45850164651) measured **149.115 ms median** for the warm version versus **254.048 ms** for the fresh-process version over 40 simulated trades and 3 paired trials, with identical final state hashes and successful invariant/replay audits. This is **local SQLite settlement only** and does not demonstrate Kafka or PostgreSQL speed gains.
+
+The mode is explicitly opt-in via `exchangeapp.api_fenced` and `compose.fenced.yml` on localhost port 8012, using an independent local volume. The existing default SQLite demo and PostgreSQL-primary service are unchanged.
+
+**Not production-safe:** There is no remote process authority, lease coordinator, multi-node fencing, failover router, security review or public deployment approval. A private C++ child may be speculatively ahead of the committed state during an in-flight transaction; it is killed/rebuilt on rollback, and has no independent ability to settle or publish. Only a local SQLite writer lock fences the protocol.

@@ -18,3 +18,7 @@ This service uses its own local Docker volume, so it won't modify your default d
 For tests, build `matching_session`, then run `python -m pytest tests/test_fenced_sqlite.py -q`. The PostgreSQL-primary mode continues to use the original transaction-local replay strategy.
 
 **Known limits:** The matcher is an in-memory child process with no authentication. It is not a separate durable microservice. Changes after a commit made by other processes are detected by committed-history prefix comparison. A previous worker might temporarily hold speculative state inside an in-progress SQLite transaction, but that state is private and cannot settle anything outside that transaction. If the parent process terminates abnormally, a new parent reconstructs state from the database. The system still needs proper platform security and sustained load measurements.
+
+## Paired local settlement evidence
+
+GitHub Actions [45850164651](https://github.com/olabs123-hue/TradeLoop/actions/runs/45850164651) measured 40 fictional trades across 3 paired trials: **254.048 ms median** with the original replay-per-request matcher and **149.115 ms** for the opt-in warm mode (**1.704× ratio**). All accounting, final hashes and deterministic replay results matched. This is not a broker/PG/network throughput benchmark or a distributed transaction guarantee.

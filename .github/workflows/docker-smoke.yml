@@ -46,9 +46,52 @@ jobs:
           assert chaos['faults_injected']==3 and chaos['all_precommit_rollbacks_clean']
           print('PASS: containerized React + API + C++ matching + balanced ledger + deterministic replay')
           PY
+      - name: Launch isolated opt-in fenced matching container
+        run: |
+          docker run --rm -d --name tradeloop-fenced-ci -p 127.0.0.1:8012:8000 \
+            -e TRADELOOP_DB=/data/tradeloop-fenced.sqlite3 \
+            tradeloop-demo:ci uvicorn exchangeapp.api_fenced:app --host 0.0.0.0 --port 8000
+      - name: Smoke-test fenced matching via HTTP, settlement and replay
+        run: |
+          python3 - <<'PY'
+          import json,time,urllib.request
+          base='http://127.0.0.1:8012'
+          def get(path):
+              with urllib.request.urlopen(base+path,timeout=5) as r:return json.load(r)
+          def post(path,payload):
+              req=urllib.request.Request(base+path,data=json.dumps(payload).encode(),
+                  headers={'Content-Type':'application/json'},method='POST')
+              with urllib.request.urlopen(req,timeout=5) as r:return json.load(r)
+          for i in range(40):
+              try:
+                  assert get('/api/health')['fenced_local_warm_matcher'] is True
+                  break
+              except Exception:
+                  if i==39:raise
+                  time.sleep(1)
+          post('/api/accounts',{'account':'Buyer','cash':10000,'inventory':0})
+          post('/api/accounts',{'account':'Seller','cash':0,'inventory':20})
+          original=post('/api/orders',{'account':'Seller','request_key':'s1',
+                  'side':'sell','price':100,'quantity':7})
+          result=post('/api/orders',{'account':'Buyer','request_key':'b1',
+                  'side':'buy','price':105,'quantity':4})
+          assert len(result['fills'])==1
+          assert result['fills'][0]['price']==100
+          state=get('/api/state')
+          assert len(state['fills'])==1 and len(state['ledger'])==4
+          assert get('/api/invariant-audit')['ok']
+          assert get('/api/replay-audit')['ok']
+          cancel=post('/api/orders/%d/cancel?account=Seller'%original['order']['id'],{})
+          assert cancel['canceled']
+          assert get('/api/invariant-audit')['ok']
+          assert get('/api/replay-audit')['ok']
+          print('PASS: isolated fenced container, React/API/C++ match, fill, cancel, ledger, replay')
+          PY
       - name: Show container logs on failure
         if: failure()
-        run: docker logs tradeloop-ci || true
+        run: |
+          docker logs tradeloop-ci || true
+          docker logs tradeloop-fenced-ci || true
       - name: Stop container
         if: always()
-        run: docker rm -f tradeloop-ci || true
+        run: docker rm -f tradeloop-ci tradeloop-fenced-ci || true
