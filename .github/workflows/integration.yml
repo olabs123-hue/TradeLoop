@@ -10,6 +10,7 @@ on:
       - 'tests/pg_bot_latency.py'
       - 'tests/pg_replay_matrix.py'
       - 'tests/test_pg_bot_timing.py'
+      - 'tools/cv_acceptance_report.py'
       - 'tests/test_kafka_postgres_live.py'
       - 'tests/broker_restart_recovery.py'
       - 'compose.full.yml'
@@ -142,6 +143,15 @@ jobs:
         with:
           name: pg-container-restart-${{ github.run_id }}
           path: benchmark-results/postgres-container-restart.json
+          if-no-files-found: ignore
+      - name: Summarize verified CV benchmark evidence
+        run: python -m tools.cv_acceptance_report --folder benchmark-results --output benchmark-results/cv-acceptance.json
+      - name: Upload complete CV acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradeloop-original-cv-evidence-${{ github.run_id }}
+          path: benchmark-results/
           if-no-files-found: ignore
       - name: Container diagnostics on failure
         if: failure()
