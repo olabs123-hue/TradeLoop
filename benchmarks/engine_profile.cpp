@@ -48,7 +48,7 @@ void operator delete[](void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
 
-static Sample benchmark(std::size_t n, std::uint64_t seed) {
+static Sample benchmark(std::size_t n, std::uint64_t seed, bool reserve_orders) {
     using namespace tradeloop;
     using Clock = std::chrono::steady_clock;
     std::mt19937_64 rng(seed);
@@ -60,6 +60,7 @@ static Sample benchmark(std::size_t n, std::uint64_t seed) {
         orders.push_back({i + 1, side, OrderType::Limit, price, 1 + rng() % 10});
     }
     MatchingEngine engine;
+    if (reserve_orders) engine.reserve_order_capacity(n);
     std::vector<double> latency_us;
     latency_us.reserve(n);
     std::uint64_t total_allocations = 0, orders_with_allocations = 0, trades = 0;
@@ -96,22 +97,25 @@ int main(int argc, char** argv) {
         std::size_t orders = 100000;
         std::uint64_t seed = 4321;
         std::string output;
+        bool reserve_orders = false;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
-            if ((arg == "--orders" || arg == "--seed" || arg == "--output") && i + 1 < argc) {
+            if (arg == "--reserve-orders") {
+                reserve_orders = true;
+            } else if ((arg == "--orders" || arg == "--seed" || arg == "--output") && i + 1 < argc) {
                 const std::string value = argv[++i];
                 if (arg == "--orders") orders = static_cast<std::size_t>(std::stoull(value));
                 else if (arg == "--seed") seed = std::stoull(value);
                 else output = value;
             } else {
-                throw std::invalid_argument("usage: engine_profile [--orders 1..1000000] [--seed N] [--output FILE]");
+                throw std::invalid_argument("usage: engine_profile [--orders 1..1000000] [--seed N] [--output FILE] [--reserve-orders]");
             }
         }
         if (orders < 1 || orders > 1000000)
             throw std::invalid_argument("orders must be between 1 and 1000000");
-        const Sample s = benchmark(orders, seed);
+        const Sample s = benchmark(orders, seed, reserve_orders);
         std::cout << std::fixed << std::setprecision(3)
-                  << "orders=" << orders << " seed=" << seed
+                  << "orders=" << orders << " seed=" << seed << " reserved=" << (reserve_orders ? "true" : "false")
                   << " p50_us=" << s.p50_us << " p95_us=" << s.p95_us
                   << " p99_us=" << s.p99_us << " orders_per_sec=" << s.orders_per_sec
                   << " new_calls=" << s.allocations
@@ -128,6 +132,7 @@ int main(int argc, char** argv) {
                  << "  \"allocation_scope\": \"global new and new[] calls on benchmark thread during submit\",\n"
                  << "  \"orders\": " << orders << ",\n"
                  << "  \"seed\": " << seed << ",\n"
+                 << "  \"reserved_order_capacity\": " << (reserve_orders ? "true" : "false") << ",\n"
                  << "  \"trades\": " << s.trades << ",\n"
                  << "  \"p50_us\": " << s.p50_us << ",\n"
                  << "  \"p95_us\": " << s.p95_us << ",\n"
