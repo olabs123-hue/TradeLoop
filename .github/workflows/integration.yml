@@ -46,6 +46,7 @@ jobs:
         run: python -m pytest tests/test_postgres_primary.py -q -s
       - name: Benchmark concurrent simulated bots through Kafka projection
         env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
           KAFKA_BOOTSTRAP: 'localhost:9092'
         run: |
@@ -60,6 +61,7 @@ jobs:
           if-no-files-found: ignore
       - name: Run repeated precommit client SIGKILL accounting matrix
         env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
         run: python -m tests.pg_fault_matrix
       - name: Preserve fault-injection evidence
