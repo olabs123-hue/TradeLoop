@@ -145,5 +145,11 @@ def test_postgres_authoritative_settlement_replay_and_concurrency():
             actual=check.execute('SELECT id,cash,inventory FROM projected_accounts ORDER BY id').fetchall()
             assert actual==[(a['id'],a['cash'],a['inventory']) for a in x.state()['accounts']]
         assert outbox.pending()==[]
+        # Reconcile all committed primary events with independent projection.
+        from exchangeapp.pg_reconcile import check as reconcile_pg
+        reconciliation = reconcile_pg(x.dsn, 'tradeloop_primary_projection')
+        assert reconciliation['ok'], reconciliation
+        assert reconciliation['missing_event_ids'] == 0
+        assert reconciliation['invalid_ledger_fills'] == 0
     finally:
         consumer.close()
