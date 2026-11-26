@@ -122,3 +122,11 @@ The disposable `tests.pg_bot_latency --pool` mode uses a small, bounded `psycopg
 | Producer batch-flush p99 | **2.737 ms** |
 
 The connection checkout median is small, but advisory-lock contention still dominates some *primary transaction* tails. These metrics are different operation distributions, and market transaction measurements are **not the same** as settlement projection lag. This was a **single pooled workload**, not a controlled matched comparison or sustained performance guarantee. The application integration suite [45882897285](https://github.com/olabs123-hue/TradeLoop/actions/runs/45882897285), crash/replay/ledger integration [45882897324](https://github.com/olabs123-hue/TradeLoop/actions/runs/45882897324) and local security gate [45882897225](https://github.com/olabs123-hue/TradeLoop/actions/runs/45882897225) all passed. The default connection behavior remains unpooled.
+
+## Same-run ABBA pooled versus unpooled comparison
+
+The disposable broker/database workflow now runs an **A–B–B–A** experiment after the normal six-cohort and pooled smoke tests. A uses the default per-transaction PostgreSQL connection. B uses an explicitly caller-owned bounded `psycopg_pool`. Four independent 4-bot cohorts execute 8 fictional fills per bot (128 total). Every run creates unique fictional accounts, waits for all historical Kafka/PG replay to reconcile before timing new orders, and verifies fill/ledger reconciliation afterward. Raw round-level stage p50/p99 values are retained, not just an average.
+
+The ABBA ordering attempts to reduce **linear** runner warmup/order bias. It is not random assignment, does not eliminate CI noise, is not blinded, and is too small to prove statistical significance. The report includes both modes' per-round primary connection p50/p99, advisory-lock wait, locked execution and total transaction times, as well as **separate** end-to-end projected-fill p99 values. It may suggest whether connection reuse reduces connection checkout overhead without implying matching or ledger changes.
+
+One GitHub Actions execution with these four cohorts does **not** prove sustained settlement performance, a causal low-latency speedup, production traffic scale, or a formal SLO. The experiment continues to gate on correctness, not on choosing a winner.
