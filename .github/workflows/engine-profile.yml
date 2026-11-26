@@ -38,6 +38,8 @@ jobs:
           ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --reuse-result --recycle-nodes --output artifacts/engine-profile-recycled-nodes.json
       - name: Verify bounded engine hot-path allocations
         run: ./build/bounded_profile
+      - name: Verify bounded mixed order and cancellation allocations
+        run: ./build/bounded_mixed_profile
       - name: Upload reproducible measurements
         if: always()
         uses: actions/upload-artifact@v4
