@@ -1,0 +1,38 @@
+# Phase 1 — C++ matching performance baseline
+
+This is a **measurement baseline**, not proof of a zero-allocation or microsecond-SLO engine.
+
+## How to run
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
+./build/engine_profile --orders 100000 --seed 4321 --output engine-profile.json
+```
+
+The GitHub Actions workflow `.github/workflows/engine-profile.yml` repeats these checks and stores a JSON artifact. Review its **completed run** before quoting any new measured value.
+
+## Exactly what is measured
+
+- 100,000 deterministic synthetic limit orders at prices centered around 10,000 integer ticks, with sizes 1–10.
+- Each timed operation invokes **C++ `MatchingEngine::submit` only** (including its result and trade-vector construction).
+- p50/p95/p99 are nearest-rank percentiles of per-order elapsed microseconds.
+- Throughput includes timing and measurement overhead around each submit. Report the hardware, build type, workload, and CI run alongside figures.
+- The instrumented binary intercepts **global scalar/array `operator new` calls on the benchmark thread during submit**. It does not necessarily count all heap activity, allocator-internal malloc, OS allocations, memory reclaimed by delete, or unrelated threads.
+- No timing or allocation target is a CI success criterion. A passing workflow means correctness tests and the profiler executed, **not** that a p99 latency target or no-allocation objective was reached.
+
+## Current design and constraints
+
+The engine uses `std::map` price levels, `std::list` FIFO queues, hash-based ID indexes and `SubmitResult::trades` as a vector. Submitting an order can create book nodes, ID entries and trades, so a zero-allocation critical path **is not currently established**. Optimising those structures safely requires additional work and a verified before/after comparison.
+
+The independent reference oracle in `tests/engine_tests.cpp` checks 10,000 seeded random operations, plus explicit matching and cancellation cases.
+
+## Next engine-optimisation work
+
+1. Record the baseline and review allocation counts by workload scenario.
+2. Compare preallocated storage, bounded result buffers and order-index structures against the reference oracle without changing settlement semantics.
+3. Add separate cold/warm and matching-heavy workloads; avoid mixing results from different conditions.
+4. Only after tests and repeated benchmarks pass, put measured p99, throughput and allocation claims on the CV.
+
+The engine-only benchmark does **not** include FastAPI, network hops, Kafka, PostgreSQL, ledger posts, session management or durability. This is fictional trading simulation code; no live/real-money deployment is approved.
