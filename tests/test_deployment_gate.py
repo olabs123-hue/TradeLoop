@@ -2,7 +2,6 @@
 from pathlib import Path
 import pytest
 from tools.deployment_gate import inspect_compose, audit
-from exchangeapp.api import create_app
 
 ROOT=Path(__file__).resolve().parents[1]
 MATCHER=str(ROOT/"build"/"matching_session")
@@ -22,6 +21,7 @@ def test_public_port_mapping_is_blocked(tmp_path):
     assert inspect_compose(x)==[]
 
 def test_refuse_public_deployment_environment(tmp_path,monkeypatch):
+    from exchangeapp.api import create_app
     monkeypatch.setenv("TRADELOOP_PUBLIC_DEPLOYMENT","true")
     with pytest.raises(RuntimeError,match="public deployment"):
         create_app(str(tmp_path/"exchange.sqlite3"),MATCHER)
