@@ -28,3 +28,19 @@ Each short bot cohort now starts **only after** an independent PostgreSQL projec
 The baseline gate checks the same full account/fill/event/ledger reconciliation used at completion; if it cannot finish within the configured budget, the test fails rather than emitting misleading latency figures. Each report records `baseline_replay_seconds`, reconciliation attempt count and the number of matched preexisting event IDs. This **separates** historical replay from the current cohort, but does not remove CI scheduling noise, single-host bottlenecks, or establish sustained production latency.
 
 For an apples-to-apples performance comparison, run baseline-adjusted results across multiple workflow runs and retain every p99. Never present a single best cohort result as the system's SLA.
+
+## Operation-level timing inside the live Kafka/PG experiment
+
+The real disposable 4- and 8-bot benchmark now additionally records a thread-safe `stage_operation_timings_ms` object. For each named stage it reports **sample count, p50, nearest-rank p99 and observed maximum**, or `null` when no timed operation occurred:
+
+| Operation | What the clock surrounds |
+|---|---|
+| `outbox_pending_query` | PostgreSQL query and connection to find publisher cursor / pending events |
+| `outbox_cursor_ack` | PostgreSQL cursor update transaction after successful contiguous Kafka ACKs |
+| `producer_batch_flush` | Producer flush waiting for delivery callbacks of one publisher batch |
+| `projection_apply_event` | PostgreSQL projection application of one Kafka event, including commit |
+| `consumer_offset_commit` | Synchronous Kafka offset commit after PostgreSQL projection |
+
+Historical replay samples are **discarded when the pre-run reconciliation barrier completes**. Timing is scoped to the new fictional trading cohort and includes process scheduler noise. A separate per-cohort JSON artifact retains every round; terminal output prints each operation's p99 alongside end-to-end p99, so delayed runs can be investigated without choosing only favorable results.
+
+These are **per-operation duration distributions**, not a causal decomposition of end-to-end latency; they exclude time waiting in queues between operations and their p99 values are not additive. The change instruments existing behavior rather than optimizing publisher polling or weakening acknowledged-offset and ledger invariants. It does not establish a service-level objective.
