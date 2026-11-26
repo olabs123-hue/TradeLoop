@@ -1,0 +1,38 @@
+# Disposable PostgreSQL primary/standby lab. NOT production HA or automatic failover.
+# Do not combine with compose.full.yml. All published ports are loopback-only.
+services:
+  pg-ha-primary:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tradeloop
+      POSTGRES_PASSWORD: tradeloop
+      POSTGRES_DB: tradeloop
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    command: ["postgres", "-c", "wal_level=replica", "-c", "max_wal_senders=8", "-c", "max_replication_slots=8", "-c", "wal_keep_size=128MB"]
+    ports: ["127.0.0.1:55431:5432"]
+    volumes:
+      - pg_ha_primary:/var/lib/postgresql/data
+      - ./tests/pg_ha/init-replication.sh:/docker-entrypoint-initdb.d/20-replication.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tradeloop -d tradeloop"]
+      interval: 2s
+      timeout: 2s
+      retries: 40
+  pg-ha-standby:
+    image: postgres:16-alpine
+    user: postgres
+    entrypoint: ["sh", "/scripts/start-standby.sh"]
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      PGHOST: pg-ha-primary
+      PGPASSWORD: tradeloop-replica-test-only
+    ports: ["127.0.0.1:55432:5432"]
+    volumes:
+      - pg_ha_standby:/var/lib/postgresql/data
+      - ./tests/pg_ha/start-standby.sh:/scripts/start-standby.sh:ro
+    depends_on:
+      pg-ha-primary:
+        condition: service_healthy
+volumes:
+  pg_ha_primary:
+  pg_ha_standby:
