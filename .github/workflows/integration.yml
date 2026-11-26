@@ -7,6 +7,11 @@ on:
       - 'exchangeapp/**'
       - 'bridge/**'
       - 'tests/test_postgres_primary.py'
+      - 'tests/pg_bot_latency.py'
+      - 'tests/pg_replay_matrix.py'
+      - 'tests/pg_metrics_live.py'
+      - 'tests/test_pg_bot_timing.py'
+      - 'tools/cv_acceptance_report.py'
       - 'tests/test_kafka_postgres_live.py'
       - 'tests/broker_restart_recovery.py'
       - 'compose.full.yml'
@@ -17,7 +22,7 @@ permissions:
 jobs:
   integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -71,13 +76,31 @@ jobs:
         run: |
           mkdir -p benchmark-results
           python -m tests.pg_bot_latency --bots 4 --trades-per-bot 8 --output benchmark-results/pg-bot-lag.json
+          python -m tests.pg_bot_latency --bots 8 --trades-per-bot 8 --bot-prefix CohortB --output benchmark-results/pg-bot-lag-8bots.json
       - name: Upload bot latency and accounting evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: pg-bot-lag-${{ github.run_id }}
-          path: benchmark-results/pg-bot-lag.json
+          path: benchmark-results/pg-bot-lag*.json
           if-no-files-found: ignore
+      - name: Independently reconstruct committed ledger and positions 25 times
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+        run: python -m tests.pg_replay_matrix --trials 25 --output benchmark-results/pg-event-replays.json
+      - name: Preserve repeated full-state replay evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pg-event-replay-matrix-${{ github.run_id }}
+          path: benchmark-results/pg-event-replays.json
+          if-no-files-found: ignore
+      - name: Verify repeated live loopback reconciliation metrics and error detection
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+        run: python -m tests.pg_metrics_live
       - name: Run repeated precommit client SIGKILL accounting matrix
         env:
           TRADELOOP_DISPOSABLE_INTEGRATION: '1'
@@ -126,6 +149,15 @@ jobs:
         with:
           name: pg-container-restart-${{ github.run_id }}
           path: benchmark-results/postgres-container-restart.json
+          if-no-files-found: ignore
+      - name: Summarize verified CV benchmark evidence
+        run: python -m tools.cv_acceptance_report --folder benchmark-results --output benchmark-results/cv-acceptance.json
+      - name: Upload complete CV acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradeloop-original-cv-evidence-${{ github.run_id }}
+          path: benchmark-results/
           if-no-files-found: ignore
       - name: Container diagnostics on failure
         if: failure()
