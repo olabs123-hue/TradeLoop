@@ -16,7 +16,7 @@ pytestmark=pytest.mark.skipif(os.environ.get('TRADELOOP_INTEGRATION')!='1',reaso
 def test_live_broker_database_projection(tmp_path):
     import psycopg
     from confluent_kafka import Consumer, Producer
-    from confluent_kafka.admin import AdminClient
+    from confluent_kafka.admin import AdminClient, NewTopic
     from exchangeapp.core import Exchange
     from exchangeapp.outbox import Outbox, TOPIC
     from bridge.pg_projection import install, apply_event, verify
@@ -30,6 +30,21 @@ def test_live_broker_database_projection(tmp_path):
         except Exception:
             if attempt==69:raise
             time.sleep(1)
+    # Explicit topic creation avoids racing Redpanda auto-create on startup.
+    admin=AdminClient({'bootstrap.servers':bootstrap})
+    future=admin.create_topics([NewTopic(TOPIC,num_partitions=1,replication_factor=1)],operation_timeout=15)
+    try:
+        future[TOPIC].result(timeout=20)
+    except Exception as exc:
+        if 'TOPIC_ALREADY_EXISTS' not in str(exc):
+            raise
+    for attempt in range(30):
+        metadata=admin.list_topics(TOPIC,timeout=5)
+        topic=metadata.topics.get(TOPIC)
+        if topic and not topic.error and topic.partitions:
+            break
+        if attempt==29:raise RuntimeError('Kafka test topic did not become ready')
+        time.sleep(.5)
     matcher=str(Path(__file__).resolve().parents[1]/'build'/'matching_session')
     exchange=Exchange(str(tmp_path/'exchange.sqlite3'),matcher)
     exchange.seed('buyer',10000,0)
@@ -54,6 +69,8 @@ def test_live_broker_database_projection(tmp_path):
         while len(received)<len(events) and time.time()<until:
             msg=consumer.poll(1)
             if msg is None:continue
+            if msg.error() and 'UNKNOWN_TOPIC_OR_PART' in str(msg.error()):
+                continue
             assert not msg.error(),str(msg.error())
             e=json.loads(msg.value())
             assert apply_event(conn,e)
@@ -73,6 +90,8 @@ def test_live_broker_database_projection(tmp_path):
         while len(duplicates)<len(events) and time.time()<deadline:
             msg=consumer.poll(1)
             if msg is None:continue
+            if msg.error() and 'UNKNOWN_TOPIC_OR_PART' in str(msg.error()):
+                continue
             assert not msg.error(),str(msg.error())
             e=json.loads(msg.value())
             assert apply_event(conn,e) is False
