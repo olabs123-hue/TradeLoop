@@ -1,0 +1,41 @@
+name: TradeLoop 3-broker Kafka quorum failover
+on:
+  push:
+    paths:
+      - 'compose.kafka-quorum.yml'
+      - 'tests/quorum_failover.py'
+      - '.github/workflows/quorum.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  leader-failover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Kafka test client
+        run: python -m pip install 'confluent-kafka>=2.5,<3'
+      - name: Start isolated 3-broker local lab
+        run: docker compose -f compose.kafka-quorum.yml up -d
+      - name: Verify replicated topic and initial events
+        id: leader
+        run: |
+          python -m tests.quorum_failover prepare | tee /tmp/tradeloop-quorum-prepare.txt
+          grep '^STOP_SERVICE=' /tmp/tradeloop-quorum-prepare.txt >> "$GITHUB_OUTPUT"
+      - name: Stop the actual partition leader
+        run: |
+          docker compose -f compose.kafka-quorum.yml stop "${{ steps.leader.outputs.STOP_SERVICE }}"
+      - name: Verify leader election and continued writes
+        run: python -m tests.quorum_failover verify
+      - name: Capture diagnostics on failure
+        if: failure()
+        run: |
+          docker compose -f compose.kafka-quorum.yml ps
+          docker compose -f compose.kafka-quorum.yml logs --tail 80
+      - name: Tear down disposable brokers
+        if: always()
+        run: docker compose -f compose.kafka-quorum.yml down -v

@@ -1,0 +1,53 @@
+# Isolated disposable three-broker Redpanda lab. Do not overlay on compose.full.yml.
+# Ports are loopback-only. No production security or multi-node Postgres HA.
+services:
+  redpanda-0:
+    image: docker.redpanda.com/redpandadata/redpanda:v26.2.1
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=512M
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda-0:9092,external://localhost:19092
+      - --rpc-addr=redpanda-0:33145
+      - --advertise-rpc-addr=redpanda-0:33145
+    ports: ["127.0.0.1:19092:19092"]
+    volumes: [cluster0:/var/lib/redpanda/data]
+  redpanda-1:
+    image: docker.redpanda.com/redpandadata/redpanda:v26.2.1
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=512M
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:29092
+      - --advertise-kafka-addr=internal://redpanda-1:9092,external://localhost:29092
+      - --rpc-addr=redpanda-1:33145
+      - --advertise-rpc-addr=redpanda-1:33145
+      - --seeds=redpanda-0:33145
+    ports: ["127.0.0.1:29092:29092"]
+    volumes: [cluster1:/var/lib/redpanda/data]
+    depends_on: [redpanda-0]
+  redpanda-2:
+    image: docker.redpanda.com/redpandadata/redpanda:v26.2.1
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=512M
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:39092
+      - --advertise-kafka-addr=internal://redpanda-2:9092,external://localhost:39092
+      - --rpc-addr=redpanda-2:33145
+      - --advertise-rpc-addr=redpanda-2:33145
+      - --seeds=redpanda-0:33145
+    ports: ["127.0.0.1:39092:39092"]
+    volumes: [cluster2:/var/lib/redpanda/data]
+    depends_on: [redpanda-0]
+volumes:
+  cluster0:
+  cluster1:
+  cluster2:
