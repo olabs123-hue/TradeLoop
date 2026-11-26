@@ -81,10 +81,13 @@ class InsertedCommand:
 
 
 class PostgresExchange(Exchange):
-    def __init__(self, dsn, matching_binary=None, *, timing_callback=None):
+    def __init__(self, dsn, matching_binary=None, *, timing_callback=None,
+                 connection_pool=None):
         # Optional diagnostic callback(name: str, elapsed_ns: int).
         # No measurements, locks, or DB behavior change without opt-in.
         self._timing_callback = timing_callback
+        # Explicit opt-in pool; never created implicitly. Caller owns its lifecycle.
+        self._connection_pool = connection_pool
         self.path = dsn
         self.dsn = dsn
         self.binary = str(matching_binary or os.environ.get(
@@ -105,8 +108,15 @@ class PostgresExchange(Exchange):
         started = time.perf_counter_ns() if callback is not None else 0
         try:
             connect_started = time.perf_counter_ns() if callback is not None else 0
-            with psycopg.connect(self.dsn, autocommit=True, row_factory=dict_row,
-                                 connect_timeout=10) as conn:
+            # The optional pool supplies idle connections, but every command
+            # still runs in its own transaction under the SAME global market
+            # advisory lock. No live connection is shared simultaneously.
+            connection = (self._connection_pool.connection()
+                          if getattr(self, "_connection_pool", None) is not None
+                          else psycopg.connect(
+                              self.dsn, autocommit=True, row_factory=dict_row,
+                              connect_timeout=10))
+            with connection as conn:
                 if callback is not None:
                     callback('pg_primary_connection', time.perf_counter_ns() - connect_started)
                 with conn.transaction():

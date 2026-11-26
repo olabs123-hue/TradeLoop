@@ -99,3 +99,26 @@ These are **separate per-operation p99 distributions**. Higher lock acquisition 
 The exact production-like transaction ordering is unchanged by this instrumentation. [Integration/fault recovery 45882111498](https://github.com/olabs123-hue/TradeLoop/actions/runs/45882111498), [integrated regression 45882111469](https://github.com/olabs123-hue/TradeLoop/actions/runs/45882111469), and [security gate 45882111475](https://github.com/olabs123-hue/TradeLoop/actions/runs/45882111475) passed.
 
 **Next design task:** before removing global serialization, separate independent market/order sequencing from account funding and per-fill atomic ledger locking; add randomized reference replay and concurrent-balance tests to establish semantic equivalence. No lock removal, new market concurrency, or low-latency guarantee is claimed by this PR.
+
+## Optional reusable PostgreSQL connections (experimental)
+
+The authoritative `PostgresExchange` now accepts an **explicit, caller-owned** `connection_pool`. Without it, all existing endpoints, tests and trading commands retain the original one-connection-per-transaction behavior. The optional path acquires a checked-out connection for each transaction, still obtains `pg_advisory_xact_lock(834729152)` and holds it through the exact same atomic simulated order/ledger commit. Returning a connection to the pool is automatic on success, lock failures and transaction exceptions.
+
+The disposable `tests.pg_bot_latency --pool` mode uses a small, bounded `psycopg_pool.ConnectionPool`, with a separate CI report containing its 4-bot, 32-fill primary/Kafka/projection reconciliation, including actual PostgreSQL connection and lock timings. The six-cohort default benchmark remains unchanged and is still run first. Unit tests check that pool checkouts are returned even if the transaction or market lock fails.
+
+**This is an opt-in performance experiment, not a production connection management change.** One additional CI workload cannot prove a causal or sustained p99 improvement; the two modes are not paired and do not control background load. No general low-latency SLA, horizontal scalability, or production-safe custody is implied. The full trading gateway remains local-only.
+
+## First optional pooled-connection CI acceptance — 26 November 2026
+
+[GitHub Actions run 45882897290](https://github.com/olabs123-hue/TradeLoop/actions/runs/45882897290) passed both the standard six-cohort unpooled benchmark and one explicitly opt-in 4-bot pooled PostgreSQL market experiment. The pooled experiment processed **32 fictional fills**, fully reconciled every PostgreSQL/Kafka projected fill, and produced these one-run measurements:
+
+| Metric | Observed result |
+|---|---:|
+| Order-return-to-projection p99 | **133.544 ms** |
+| PostgreSQL pool checkout/connection p50 | **0.011 ms** |
+| PostgreSQL pool checkout/connection p99 | **17.475 ms** |
+| PostgreSQL market advisory lock wait p99 | **240.924 ms** |
+| PostgreSQL execution under lock p99 | **18.484 ms** |
+| Producer batch-flush p99 | **2.737 ms** |
+
+The connection checkout median is small, but advisory-lock contention still dominates some *primary transaction* tails. These metrics are different operation distributions, and market transaction measurements are **not the same** as settlement projection lag. This was a **single pooled workload**, not a controlled matched comparison or sustained performance guarantee. The application integration suite [45882897285](https://github.com/olabs123-hue/TradeLoop/actions/runs/45882897285), crash/replay/ledger integration [45882897324](https://github.com/olabs123-hue/TradeLoop/actions/runs/45882897324) and local security gate [45882897225](https://github.com/olabs123-hue/TradeLoop/actions/runs/45882897225) all passed. The default connection behavior remains unpooled.
