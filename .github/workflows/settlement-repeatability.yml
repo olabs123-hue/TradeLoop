@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'tests/pg_bot_repeatability.py'
+      - 'tests/pg_pool_abba.py'
+      - 'tests/test_pg_pool_abba.py'
       - 'tests/test_pg_bot_repeatability.py'
       - 'tests/pg_bot_latency.py'
       - 'exchangeapp/pg_core.py'
@@ -43,7 +45,7 @@ jobs:
       - name: Install broker/database Python dependencies
         run: python -m pip install -r exchangeapp/requirements.txt
       - name: Unit-test repeatability acceptance
-        run: python -m pytest tests/test_pg_bot_repeatability.py tests/test_pg_bot_timing.py tests/test_settlement_stage_latency.py tests/test_settlement_baseline.py tests/test_settlement_operation_timing.py tests/test_pg_market_lock_timing.py tests/test_pg_connection_pool.py -q
+        run: python -m pytest tests/test_pg_bot_repeatability.py tests/test_pg_bot_timing.py tests/test_settlement_stage_latency.py tests/test_settlement_baseline.py tests/test_settlement_operation_timing.py tests/test_pg_market_lock_timing.py tests/test_pg_connection_pool.py tests/test_pg_pool_abba.py -q
       - name: Start disposable Redpanda and PostgreSQL
         run: |
           docker compose -f compose.full.yml up -d --wait redpanda postgres
@@ -112,6 +114,13 @@ jobs:
           assert report['full_reconciliation_passed'] is True
           print('PASS pooled PG market, 32 reconciled synthetic fills')
           PY
+      - name: Controlled ABBA pooled versus unpooled 4-bot comparison
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+          KAFKA_BOOTSTRAP: '127.0.0.1:9092'
+        run: |
+          python -m tests.pg_pool_abba --bots 4 --trades-per-bot 8 --output benchmark-results/pg-pool-abba.json
       - name: Apply explicit six-cohort lab p99 acceptance gate
         run: |
           python -m tools.settlement_lab_acceptance --input benchmark-results/pg-bot-repeatability.json --output benchmark-results/settlement-lab-acceptance.json --enforce
@@ -123,6 +132,7 @@ jobs:
           path: |
             benchmark-results/pg-bot-repeatability.json
             benchmark-results/pg-pooled-market.json
+            benchmark-results/pg-pool-abba.json
             benchmark-results/settlement-lab-acceptance.json
           if-no-files-found: ignore
           retention-days: 30
