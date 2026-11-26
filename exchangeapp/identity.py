@@ -14,6 +14,8 @@ from contextlib import contextmanager
 
 USER_RE=re.compile(r'^[A-Za-z][A-Za-z0-9_]{2,31}$')
 SESSION_SECONDS=60*60*8
+MAX_FAILURES=5
+LOCK_SECONDS=60
 
 class AuthError(ValueError):
     def __init__(self, message='Unauthorized', status=401):
@@ -30,6 +32,10 @@ class Identity:
             db.execute("""CREATE TABLE IF NOT EXISTS sessions(
                 token_hash TEXT PRIMARY KEY, username TEXT NOT NULL REFERENCES users(username),
                 expires_at INTEGER NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS login_attempts(
+                username TEXT PRIMARY KEY,
+                failures INTEGER NOT NULL DEFAULT 0,
+                locked_until INTEGER NOT NULL DEFAULT 0)""")
 
     @contextmanager
     def tx(self):
@@ -70,17 +76,34 @@ class Identity:
         return {'username':username,'account':account}
 
     def login(self,username,password):
+        if not isinstance(username,str) or not USER_RE.fullmatch(username) or not isinstance(password,str) or len(password)>128:
+            raise AuthError('Invalid credentials')
         with self.tx() as db:
+            now=int(time.time())
+            attempts=db.execute('SELECT failures,locked_until FROM login_attempts WHERE username=?',
+                                (username,)).fetchone()
+            if attempts and attempts['locked_until']>now:
+                raise AuthError('Login temporarily locked',429)
             row=db.execute('SELECT * FROM users WHERE username=?',(username,)).fetchone()
-            # Equalize work for unknown usernames.
+            # Equalize password-hash work for unknown usernames.
             salt=row['salt'] if row else b'\0'*16
             candidate=self.hash_password(password,salt)
             if row is None or not hmac.compare_digest(candidate,row['password_hash']):
-                raise AuthError('Invalid credentials')
-            token=secrets.token_urlsafe(32)
-            db.execute('INSERT INTO sessions VALUES(?,?,?)',
-                       (hashlib.sha256(token.encode()).hexdigest(),username,int(time.time())+SESSION_SECONDS))
-            return {'access_token':token,'token_type':'bearer','expires_in':SESSION_SECONDS,'account':row['account_id']}
+                count=(attempts['failures'] if attempts else 0)+1
+                locked=now+LOCK_SECONDS if count>=MAX_FAILURES else 0
+                db.execute("""INSERT INTO login_attempts(username,failures,locked_until)
+                           VALUES(?,?,?) ON CONFLICT(username) DO UPDATE
+                           SET failures=excluded.failures, locked_until=excluded.locked_until""",
+                           (username,count,locked))
+                return_error=AuthError('Login temporarily locked' if locked else 'Invalid credentials',
+                                       429 if locked else 401)
+            else:
+                db.execute('DELETE FROM login_attempts WHERE username=?',(username,))
+                token=secrets.token_urlsafe(32)
+                db.execute('INSERT INTO sessions VALUES(?,?,?)',
+                           (hashlib.sha256(token.encode()).hexdigest(),username,now+SESSION_SECONDS))
+                return {'access_token':token,'token_type':'bearer','expires_in':SESSION_SECONDS,'account':row['account_id']}
+        raise return_error
 
     def resolve(self,token):
         if not token or len(token)>200:raise AuthError()

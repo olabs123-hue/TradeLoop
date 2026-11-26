@@ -126,3 +126,7 @@ uvicorn exchangeapp.api:app --host 127.0.0.1 --port 8000
 ```
 
 The React UI displays a sign-in/registration screen when this mode is active. This is an **experimental identity layer**, not a fully reviewed authentication service: session storage, shared SQLite identity database, missing MFA, rate limiting and recovery flow, no independently audited account isolation at the database-policy level, and no TLS reverse proxy prohibit safe public deployment. No real funds are accepted.
+
+## Local individual-account Docker setup
+
+Run `docker compose -f compose.demo.yml -f compose.identity.yml up --build -d` and open `http://127.0.0.1:8000`. User identities are stored in `/data/tradeloop-auth.sqlite3` within the same persistent local volume as the simulated SQLite exchange. Registration issues fixed fictional starting balances, not deposits. Password login has a short local lockout after five failed guesses. **This is still not internet-public safe**: missing MFA, stronger per-user quotas, secure deployment sessions, independent authorization/tenant review and multi-node identity storage.

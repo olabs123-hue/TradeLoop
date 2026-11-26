@@ -54,3 +54,25 @@ def test_auth_is_opt_in(tmp_path,monkeypatch):
     with TestClient(create_app(str(tmp_path/'demo.sqlite3'),MATCHER)) as c:
         assert c.get('/api/state').status_code==200
         assert c.post('/api/auth/register',json={'username':'User','password':'longlongpassword'}).status_code==404
+
+
+def test_login_throttling_and_session_expiry(tmp_path,monkeypatch):
+    import sqlite3
+    monkeypatch.setenv('TRADELOOP_AUTH_DB',str(tmp_path/'identity.sqlite3'))
+    monkeypatch.delenv('TRADELOOP_DEMO_TOKEN',raising=False)
+    with TestClient(create_app(str(tmp_path/'trade.sqlite3'),MATCHER)) as c:
+        assert c.post('/api/auth/register',json={'username':'ThrottledUser','password':'StrongEnoughPassword123!'}).status_code==201
+        for i in range(4):
+            assert c.post('/api/auth/login',json={'username':'ThrottledUser','password':'bad'}).status_code==401
+        assert c.post('/api/auth/login',json={'username':'ThrottledUser','password':'bad'}).status_code==429
+        assert c.post('/api/auth/login',json={'username':'ThrottledUser','password':'StrongEnoughPassword123!'}).status_code==429
+        with sqlite3.connect(str(tmp_path/'identity.sqlite3')) as db:
+            db.execute('UPDATE login_attempts SET locked_until=0 WHERE username=?',('ThrottledUser',))
+        response=c.post('/api/auth/login',json={'username':'ThrottledUser','password':'StrongEnoughPassword123!'})
+        assert response.status_code==200,response.text
+        token=response.json()['access_token']
+        headers={'Authorization':'Bearer '+token}
+        assert c.get('/api/auth/me',headers=headers).status_code==200
+        with sqlite3.connect(str(tmp_path/'identity.sqlite3')) as db:
+            db.execute('UPDATE sessions SET expires_at=1')
+        assert c.get('/api/state',headers=headers).status_code==401

@@ -1,0 +1,6 @@
+# Opt-in local multi-user *simulation* (not an internet-facing deployment).
+services:
+  demo:
+    environment:
+      TRADELOOP_AUTH_DB: /data/tradeloop-auth.sqlite3
+      TRADELOOP_DEMO_TOKEN: ""
