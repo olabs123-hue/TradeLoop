@@ -22,6 +22,8 @@ on:
       - 'tests/pg_bot_latency.py'
       - 'exchangeapp/pg_outbox.py'
       - '.github/workflows/settlement-repeatability.yml'
+  schedule:
+    - cron: '30 3 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -110,6 +112,9 @@ jobs:
           assert report['full_reconciliation_passed'] is True
           print('PASS pooled PG market, 32 reconciled synthetic fills')
           PY
+      - name: Apply explicit six-cohort lab p99 acceptance gate
+        run: |
+          python -m tools.settlement_lab_acceptance --input benchmark-results/pg-bot-repeatability.json --output benchmark-results/settlement-lab-acceptance.json --enforce
       - name: Preserve every run and reconciliation outcome
         if: always()
         uses: actions/upload-artifact@v4
@@ -118,6 +123,7 @@ jobs:
           path: |
             benchmark-results/pg-bot-repeatability.json
             benchmark-results/pg-pooled-market.json
+            benchmark-results/settlement-lab-acceptance.json
           if-no-files-found: ignore
           retention-days: 30
       - name: Diagnose failed disposable integration
