@@ -52,3 +52,16 @@ The first live operation-level run [45881147437](https://github.com/olabs123-hue
 The local Docker Compose Redpanda **external** advertised listener has therefore been changed from `localhost:9092` to `127.0.0.1:9092`, and the disposable CI broker bootstrap setting uses the matching IPv4 address. The internal Docker listener `redpanda:9093` and the host `127.0.0.1` port binding are unchanged. This is a narrowly scoped local connectivity fix, not a change to Kafka durability or accounting consistency.
 
 **Do not claim it fixed p99 until the new IPv4 run completes.** The connection-refused logs support a suspected address-family source of intermittent reconnect delays, but do not prove it caused every slow flush; verify round-by-round publisher timings and Kafka error logs on the new run.
+
+## Measured IPv4-loopback follow-up — 26 November 2026
+
+[Six-cohort GitHub Actions run 45881421803](https://github.com/olabs123-hue/TradeLoop/actions/runs/45881421803) passed with the broker's external advertised address and CI bootstrap set to `127.0.0.1:9092`. **288 of 288 fictional fills reconciled**:
+
+| Cohort | Round 1 end-to-end p99 | Round 2 | Round 3 |
+|---|---:|---:|---:|
+| 4 bots × 8 trades each | 235.579 ms | 125.879 ms | 334.407 ms |
+| 8 bots × 8 trades each | 135.114 ms | 141.251 ms | 739.008 ms |
+
+Kafka `producer_batch_flush` p99 was **326.230, 2.732, 2.788 ms** for the three 4-bot cohorts and **3.102, 3.967, 3.205 ms** for the three 8-bot cohorts. PostgreSQL cursor acknowledgement, projection application and offset commits still had intermittent higher durations in the tens to hundreds of milliseconds. The CI run also passed [live PostgreSQL/Redpanda crash recovery and ledger validation 45881421724](https://github.com/olabs123-hue/TradeLoop/actions/runs/45881421724), [integrated React/API/C++ regressions 45881421701](https://github.com/olabs123-hue/TradeLoop/actions/runs/45881421701) and [local deployment security gate 45881421630](https://github.com/olabs123-hue/TradeLoop/actions/runs/45881421630).
+
+**Comparison limitation:** the previous localhost/IPv6-attempt run 45881147437 and the new IPv4 run are independent noisy CI executions; they differ in scheduling and background load. The latest results show smaller tail latencies in these synthetic workloads, but they do **not** prove a production SLO or isolate the address-family change as the only causal factor. Further repeated controlled comparisons are needed, especially around PostgreSQL cursor commit and projection locking.
