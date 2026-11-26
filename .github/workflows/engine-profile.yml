@@ -40,6 +40,8 @@ jobs:
         run: ./build/bounded_profile
       - name: Verify bounded mixed order and cancellation allocations
         run: ./build/bounded_mixed_profile
+      - name: Verify indexed fixed-price FIFO matching and allocations
+        run: ./build/indexed_mixed_profile
       - name: Upload reproducible measurements
         if: always()
         uses: actions/upload-artifact@v4
