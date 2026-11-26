@@ -55,3 +55,32 @@ def test_optin_path_runs_same_fake_money_exchange(tmp_path):
     assert default.state()["state_hash"] == bounded.state()["state_hash"]
     assert bounded.replay_audit()["ok"]
     assert default.replay_audit()["ok"]
+
+
+def test_actual_bounded_command_session_matching_has_zero_intercepted_news():
+    # Same bounded executable that can be selected by Exchange, not the
+    # standalone C++ microbenchmark. 5,000 four-order cycles and cancels.
+    commands = []
+    for i in range(5000):
+        base = i * 4 + 1
+        commands.extend([
+            f"N {base} S 100 1",
+            f"N {base+1} S 100 1",
+            f"N {base+2} S 102 1",
+            f"C {base+2}",
+            f"N {base+3} B 100 2",
+        ])
+    process = subprocess.run(
+        [BOUNDED, "--allocation-audit"],
+        input="\n".join(commands) + "\n",
+        text=True, capture_output=True, check=True, timeout=25,
+    )
+    assert process.stdout == ""
+    assert "ALLOC_AUDIT " in process.stderr
+    metrics = dict(part.split("=", 1) for part in
+                   process.stderr.split("ALLOC_AUDIT ", 1)[1].strip().split())
+    assert metrics == {
+        "processed": "25000", "submitted": "20000",
+        "canceled": "5000", "rejected": "0",
+        "intercepted_new_calls": "0",
+    }
