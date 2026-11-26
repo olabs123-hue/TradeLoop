@@ -176,3 +176,16 @@ Across the four samples per mode, the median *per-cohort* settlement p99 was **3
 The daily disposable PostgreSQL-primary → Kafka → PostgreSQL-projection pipeline now includes six additional **closed-loop paced** experiments: three independent 4-bot cohorts and three independent 8-bot cohorts, each bot submitting twenty fictional fills with target **200 ms per-bot trade-start spacing**. Every timed cohort independently reconciles previous historical events before it starts, and all fills must settle and balance. This adds **720 reconciled fictional fills** when six rounds pass.
 
 Individual end-to-end order-return-to-projection p99 values, the submission-duration observation and all raw run reports are preserved in `benchmark-results/pg-paced-settlement.json`. Each round must meet a plainly labeled **2,500 ms synthetic lab p99 budget** for that workflow to pass, and every cohort must reconcile completely. This is **not an open-loop load generator**; bot execution is sequential and if work exceeds the configured interval the bot falls behind schedule rather than generating external arrivals at a fixed rate. The test is only a few seconds per run, and even multiple passing runs cannot establish multi-hour sustained performance, a statistical service-level objective or a public trading backend.
+
+## First verified paced experiment — 26 November 2026
+
+[Six-cohort GitHub Actions run 45886578654](https://github.com/olabs123-hue/TradeLoop/actions/runs/45886578654) completed successfully with **720/720 synthetic fills fully reconciled** using the default 200 ms per-bot target spacing and 20 trades per bot:
+
+| Bots | Round 1 p99 | Round 2 p99 | Round 3 p99 | Reconciled fills |
+|---|---:|---:|---:|---:|
+| 4 | 22.960 ms | 19.583 ms | 21.010 ms | 240 |
+| 8 | 21.677 ms | 22.997 ms | 23.447 ms | 480 |
+
+All six independently reconciled cohorts passed the **2,500 ms lab-only** per-round p99 gate. The original 288-fill burst acceptance and 256-fill reversed ABBA/BAAB comparison also completed on the same run without accounting failures. [Broker/PG integration 45886578640](https://github.com/olabs123-hue/TradeLoop/actions/runs/45886578640), [full application regression 45886578841](https://github.com/olabs123-hue/TradeLoop/actions/runs/45886578841) and [security 45886578702](https://github.com/olabs123-hue/TradeLoop/actions/runs/45886578702) passed.
+
+Each bot waits until its *own* account setup is finished before beginning its paced trade schedule. This avoids attributing account seeding to the intended order-start interval. Because the next operation cannot be issued until the previous one returns, the test is **closed loop**, short and single host; it is not proof of a sustained fixed external arrival rate, public uptime or production SLO.
