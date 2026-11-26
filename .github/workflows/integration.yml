@@ -58,6 +58,17 @@ jobs:
           name: pg-bot-lag-${{ github.run_id }}
           path: benchmark-results/pg-bot-lag.json
           if-no-files-found: ignore
+      - name: Run repeated precommit client SIGKILL accounting matrix
+        env:
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+        run: python -m tests.pg_fault_matrix
+      - name: Preserve fault-injection evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pg-fault-matrix-${{ github.run_id }}
+          path: benchmark-results/pg-client-kills.json
+          if-no-files-found: ignore
       - name: Prepare committed orders for broker-outage drill
         env:
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
