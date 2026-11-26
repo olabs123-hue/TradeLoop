@@ -32,3 +32,9 @@ def test_failure_is_observable():
     output = format_metrics(report)
     assert 'tradeloop_pg_reconcile_ok 0\n' in output
     assert 'tradeloop_pg_reconcile_missing_event_ids 2\n' in output
+
+def test_kafka_offset_lag_optional():
+    output = format_metrics(example(), kafka_lag=7)
+    assert 'tradeloop_kafka_projection_offset_lag 7\n' in output
+    with pytest.raises(ValueError, match='invalid Kafka offset lag'):
+        format_metrics(example(), kafka_lag=-1)
