@@ -141,19 +141,28 @@ void bounded_capacity_tests() {
     SubmitResult out;
     out.trades.reserve(2);
     bounded.submit_into({1, Side::Sell, OrderType::Limit, 100, 2}, out);
-    assert(out.status == OrderStatus::Accepted);
+    assert(out.status == OrderStatus::Accepted && bounded.contains(1));
     bounded.submit_into({2, Side::Sell, OrderType::Limit, 100, 2}, out);
     assert(out.status == OrderStatus::Accepted);
     bounded.submit_into({3, Side::Buy, OrderType::Limit, 99, 1}, out);
     assert(out.status == OrderStatus::Rejected && bounded.resting_order_count() == 2);
     bounded.submit_into({3, Side::Buy, OrderType::Limit, 101, 4}, out);
     assert(out.status == OrderStatus::Accepted && out.trades.size() == 2);
+    assert(!bounded.contains(1) && !bounded.contains(2));
     assert(out.trades[0].maker_id == 1 && out.trades[1].maker_id == 2);
     assert(bounded.resting_order_count() == 0);
+    assert(!bounded.cancel(1));
     bounded.submit_into({3, Side::Buy, OrderType::Limit, 101, 1}, out);
     assert(out.status == OrderStatus::Rejected && out.trades.empty());
     bounded.submit_into({10, Side::Buy, OrderType::Limit, 101, 1}, out);
     assert(out.status == OrderStatus::Rejected);
+    bounded.submit_into({4, Side::Sell, OrderType::Limit, 104, 1}, out);
+    assert(out.status == OrderStatus::Accepted && bounded.contains(4));
+    assert(bounded.cancel(4) && !bounded.contains(4));
+    assert(!bounded.cancel(4));
+    bounded.submit_into({5, Side::Sell, OrderType::Limit, 104, 1}, out);
+    assert(out.status == OrderStatus::Accepted && bounded.contains(5));
+    assert(!bounded.contains(4) && !bounded.cancel(4));
     BoundedMatchingEngine small(2, 9);
     SubmitResult unreserved;
     small.submit_into({1, Side::Sell, OrderType::Limit, 100, 1}, unreserved);
@@ -192,6 +201,11 @@ void bounded_reference_comparison() {
             assert(bounded.bids(100) == reference.levels(Side::Buy));
             assert(bounded.asks(100) == reference.levels(Side::Sell));
             assert(bounded.resting_order_count() == reference.resting.size());
+            for (OrderId id = 1; id < next_id; ++id) {
+                const bool reference_contains = std::any_of(reference.resting.begin(), reference.resting.end(),
+                    [id](const ReferenceBook::Entry& e) { return e.id == id; });
+                assert(bounded.contains(id) == reference_contains);
+            }
         }
     }
 }
