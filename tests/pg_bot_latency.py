@@ -232,7 +232,7 @@ def wait_for_reconciled_baseline(check_fn, pending_fn, get_errors,
     raise TimeoutError("projection did not reconcile preexisting events before bot start")
 
 
-def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot", use_pool=False):
+def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot", use_pool=False, pace_ms=0):
     if not DSN:
         raise RuntimeError("requires TRADELOOP_PG_DSN for disposable integration database")
     if os.environ.get("TRADELOOP_DISPOSABLE_INTEGRATION") != "1":
@@ -241,6 +241,8 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot", use_pool=False)
         raise ValueError("bot prefix must be short ASCII letters/digits")
     if not 1 <= bots <= 8 or not 1 <= trades_per_bot <= 20:
         raise ValueError("bots must be 1..8; trades per bot 1..20")
+    if type(pace_ms) not in (int, float) or not math.isfinite(pace_ms) or not 0 <= pace_ms <= 1000:
+        raise ValueError("pace_ms must be finite and between 0 and 1000")
     # New schema is disposable, but isolation is explicit to avoid mixing snapshots.
     with psycopg.connect(DSN, autocommit=True) as conn:
         conn.execute("DROP SCHEMA IF EXISTS tradeloop_bot_projection CASCADE")
@@ -336,7 +338,13 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot", use_pool=False)
         account_seller = bot_prefix + "Seller" + str(bot_id)
         exchange.seed(account_buyer, trades_per_bot * 200, 0)
         exchange.seed(account_seller, 0, trades_per_bot)
+        bot_start = time.monotonic()
         for j in range(trades_per_bot):
+            if pace_ms:
+                target = bot_start + j * pace_ms / 1000.0
+                delay = target - time.monotonic()
+                if delay > 0:
+                    time.sleep(delay)
             exchange.place(account_seller, "sell-" + str(j), "sell", 100, 1)
             filled = exchange.place(account_buyer, "buy-" + str(j), "buy", 101, 1)
             # Capture each successful order return immediately, before the
@@ -367,9 +375,11 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot", use_pool=False)
         # Only measure the active cohort; discard cold historical replay
         # timings from the same publisher and projection worker threads.
         stages_collector.reset()
-        start = time.monotonic()
+        trade_clock_start = time.monotonic()
+        start = trade_clock_start
         with ThreadPoolExecutor(max_workers=bots) as pool:
             list(pool.map(bot, range(bots)))
+        order_submission_completed_seconds = round(time.monotonic() - start, 3)
         expected = bots * trades_per_bot
         while time.monotonic() - start < timeout:
             if errors:
@@ -408,6 +418,8 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot", use_pool=False)
         "bots": bots, "trades_per_bot": trades_per_bot,
         "bot_prefix": bot_prefix,
         "market_connection_pool_enabled": use_pool,
+        "paced_workload_interval_ms_per_bot": pace_ms,
+        "order_submission_completed_seconds": order_submission_completed_seconds,
         "fills_observed": len(pairs),
         **timing,
         **stages,
@@ -427,8 +439,9 @@ def main():
     parser.add_argument("--output", default="bot-lag-report.json")
     parser.add_argument("--bot-prefix", default="Bot")
     parser.add_argument("--pool", action="store_true", help="reuse PG connections in opt-in fictional bot benchmark")
+    parser.add_argument("--pace-ms", type=float, default=0.0, help="minimum target interval between trade starts per bot, 0-1000 ms")
     args = parser.parse_args()
-    result = run(args.bots, args.trades_per_bot, bot_prefix=args.bot_prefix, use_pool=args.pool)
+    result = run(args.bots, args.trades_per_bot, bot_prefix=args.bot_prefix, use_pool=args.pool, pace_ms=args.pace_ms)
     Path(args.output).write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     print(json.dumps(result, indent=2, sort_keys=True))
 
