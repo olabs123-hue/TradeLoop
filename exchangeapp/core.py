@@ -119,11 +119,12 @@ class Exchange:
             return f"N {x['order_id']} {x['side']} {x['price']} {x['quantity']}"
         script='\n'.join(map(cmd,previous+[command]))+'\n'
         try:
-            result=subprocess.run([self.binary],input=script,text=True,capture_output=True,timeout=8,check=True)
+            result=subprocess.run([self.binary,'--skip-output',str(len(previous))],
+                                  input=script,text=True,capture_output=True,timeout=8,check=True)
             output=[json.loads(x) for x in result.stdout.splitlines() if x.strip()]
         except (subprocess.TimeoutExpired, subprocess.CalledProcessError,ValueError) as exc:
             raise TradingError('matching engine unavailable; transaction rolled back',503) from exc
-        if len(output)!=len(previous)+1: raise TradingError('matching output size mismatch',503)
+        if len(output)!=1: raise TradingError('matching output size mismatch',503)
         return output[-1]
 
     def place(self, account,request_key,side,price,quantity):
