@@ -38,3 +38,11 @@ The builder validates the snapshot, uses a deterministic output, rejects nonempt
 `.github/workflows/portfolio-preview.yml` runs those checks and uploads `tradeloop-static-preview` as a GitHub Actions **downloadable workflow artifact**, with a 30-day retention. An artifact is **not a public website**. GitHub Pages deployment, Render provisioning, custom domains, server access and production-style request handling have deliberately not been enabled.
 
 This static build reduces the operational attack surface compared with hosting FastAPI, but further review is still necessary before an optional public static publication; in particular, evaluate content disclosure, GitHub Pages visibility, branding/claims, HTTPS and repository policy. No approval to deploy the trading exchange is implied.
+
+## Recruiter-facing architecture and evidence presentation
+
+The isolated HTML preview now includes a text-based architecture walkthrough (React/TypeScript terminal, FastAPI gateway, C++17 matcher, optional PostgreSQL primary and Kafka/Redpanda projection) and direct links to the actual matching, integration and crash/recovery GitHub Actions runs. The linked measurements apply to their explicitly scoped experiments, **not** to this static fixture.
+
+Accessibility additions include a keyboard-visible skip link, visible focus outlines, semantic table captions, a labeled architecture sequence and reduced-motion styling. There is no client-side JavaScript, user tracking, live data connection or new write endpoint. Both the local FastAPI view and exported static HTML are checked in CI.
+
+Before publishing to any public site, separately verify hosting permissions and security controls. This upgrade changes neither the trading gateway nor its explicit public-deployment restriction.
