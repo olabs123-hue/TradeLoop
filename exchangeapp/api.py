@@ -38,6 +38,8 @@ class PlaceOrder(BaseModel):
     quantity: int = Field(gt=0)
 
 def create_app(db_path=None, matcher=None, pg_dsn=None):
+    if os.environ.get('TRADELOOP_PUBLIC_DEPLOYMENT','').lower() in ('1','true','yes','on'):
+        raise RuntimeError('TradeLoop public deployment is not approved; local-only simulator')
     app=FastAPI(title='TradeLoop — Fictional Trading Demo',version='0.5.0')
     if pg_dsn:
         from .pg_core import PostgresExchange

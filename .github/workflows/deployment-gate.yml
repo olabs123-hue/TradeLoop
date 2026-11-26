@@ -1,0 +1,28 @@
+name: TradeLoop local deployment security gate
+on:
+  push:
+    paths:
+      - "compose*.yml"
+      - "compose*.yaml"
+      - "exchangeapp/api.py"
+      - "tools/deployment_gate.py"
+      - "tests/test_deployment_gate.py"
+      - ".github/workflows/deployment-gate.yml"
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  local-exposure-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Compose YAML parser and test dependencies
+        run: |
+          python -m pip install PyYAML pytest
+      - name: Check that all tracked Compose host ports bind locally
+        run: python -m tools.deployment_gate
+      - name: Test insecure port mappings are rejected
+        run: python -m pytest tests/test_deployment_gate.py -k "compose or public_port" -q
