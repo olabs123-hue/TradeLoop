@@ -151,3 +151,22 @@ Median of per-run connection/checkout p50: **7.745 ms unpooled versus 0.0095 ms 
 To challenge the first four-cohort pooling comparison, the recurring synthetic benchmark now executes **two opposite assignment blocks**: unpooled → pooled → pooled → unpooled, then pooled → unpooled → unpooled → pooled. Each of the eight independent fictional-account cohorts runs 4 bots × 8 trades, for **256 new fill observations** once successfully completed, after fully reconciling historical events. Each mode appears four times, distributed across early and late positions. Separate per-block connection checkout differences, settlement p99s and raw per-cohort timings are retained.
 
 The extra reversal mitigates simple time-order bias but remains **one CI runner and one short experiment**, not an independent reproduction, statistically established improvement, sustained load or production latency target. Results must be read *after* the new workflow succeeds and not inferred from the previous four-cohort run.
+
+## Reversed block verification — 26 November 2026
+
+[GitHub Actions run 45885385469](https://github.com/olabs123-hue/TradeLoop/actions/runs/45885385469) passed the **ABBA + reversed BAAB** comparison. All **256/256 fictional fills reconciled** with clean historical baselines. Every cohort had four bots × eight trades, and all eight individual results are retained:
+
+| Run | Mode | Settlement projection p99 | Primary connection/checkout p50 |
+|---:|---|---:|---:|
+| 1 | Unpooled | 39.132 ms | 7.490 ms |
+| 2 | Pooled | 19.467 ms | 0.010 ms |
+| 3 | Pooled | 17.713 ms | 0.011 ms |
+| 4 | Unpooled | 37.036 ms | 7.756 ms |
+| 5 | Pooled | 18.198 ms | 0.010 ms |
+| 6 | Unpooled | 45.263 ms | 7.733 ms |
+| 7 | Unpooled | 26.532 ms | 7.889 ms |
+| 8 | Pooled | 18.737 ms | 0.011 ms |
+
+Across the four samples per mode, the median *per-cohort* settlement p99 was **38.084 ms unpooled** vs **18.468 ms pooled**. The median *per-cohort* connection/checkout p50 was **7.745 ms unpooled** vs **0.011 ms pooled**. Both blocks separately showed lower connection-checkout median with pooling. This is evidence from a single passing synthetic runner, not a rigorous multi-host randomized performance trial; **production SLO and statistical significance are not proven**. Settlement p99s are per-cohort upper-tail statistics, not a single combined 256-fill percentile.
+
+[Integrated application CI 45885385458](https://github.com/olabs123-hue/TradeLoop/actions/runs/45885385458) and [security gate 45885385446](https://github.com/olabs123-hue/TradeLoop/actions/runs/45885385446) passed. No live trading backend was deployed. The default app still uses the unpooled connection path; pooling remains explicitly opt-in.
