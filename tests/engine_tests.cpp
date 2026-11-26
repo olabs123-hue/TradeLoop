@@ -310,6 +310,50 @@ void randomized_reference_comparison() {
     }
 }
 
+// 1,000 independently seeded command sequences. Each fresh sequence verifies
+// every command outcome, trade identity, FIFO aggregate book, live-order count
+// and crossed-book invariant against a simpler O(n) reference oracle.
+void thousand_randomized_sequences() {
+    constexpr int sequences = 1000;
+    constexpr int operations_per_sequence = 40;
+    for (int sequence = 0; sequence < sequences; ++sequence) {
+        std::mt19937_64 rng(0x20261126ULL + static_cast<std::uint64_t>(sequence) * 0x9e3779b97f4a7c15ULL);
+        MatchingEngine actual;
+        ReferenceBook oracle;
+        if (sequence % 2 == 0) actual.reserve_order_capacity(operations_per_sequence);
+        if (sequence % 3 == 0) actual.set_order_node_cache_limit(16);
+        OrderId next_id = 1;
+        for (int step = 0; step < operations_per_sequence; ++step) {
+            if (next_id > 1 && rng() % 6 == 0) {
+                const OrderId cancel_id = 1 + rng() % (next_id - 1);
+                assert(actual.cancel(cancel_id) == oracle.cancel(cancel_id));
+            } else {
+                const bool old_id = next_id > 1 && rng() % 13 == 0;
+                const OrderId id = old_id ? 1 + rng() % (next_id - 1) : next_id++;
+                const auto side = rng() % 2 == 0 ? Side::Buy : Side::Sell;
+                const auto type = rng() % 7 == 0 ? OrderType::Market : OrderType::Limit;
+                const Price price = (type == OrderType::Limit && rng() % 23 == 0)
+                    ? 0 : static_cast<Price>(90 + rng() % 21);
+                const Quantity qty = rng() % 29 == 0 ? 0 : 1 + rng() % 10;
+                const NewOrder order{id, side, type, price, qty};
+                const auto result = actual.submit(order);
+                const auto expected = oracle.submit(order);
+                assert(result.status == expected.status);
+                assert(result.trades == expected.trades);
+                assert(result.filled == expected.filled);
+                assert(result.resting == expected.resting);
+                assert(result.canceled == expected.canceled);
+            }
+            assert(actual.bids(100) == oracle.levels(Side::Buy));
+            assert(actual.asks(100) == oracle.levels(Side::Sell));
+            assert(actual.resting_order_count() == oracle.resting.size());
+            if (!actual.bids().empty() && !actual.asks().empty()) {
+                assert(actual.bids()[0].price < actual.asks()[0].price);
+            }
+        }
+    }
+}
+
 int main() {
     explicit_tests();
     reusable_result_tests();
@@ -319,5 +363,6 @@ int main() {
     indexed_bounded_tests();
     indexed_reference_comparison();
     randomized_reference_comparison();
-    std::cout << "PASS: explicit cases + 10,000 standard and 10,000 bounded deterministic randomized operations vs independent reference\n";
+    thousand_randomized_sequences();
+    std::cout << "PASS: explicit cases + 1,000 independently seeded sequences (40,000 operations) + prior randomized oracle tests\n";
 }
