@@ -52,3 +52,13 @@ The new `MatchingEngine::submit_into(order, result)` overload clears the previou
 The reference-model test now compares seeded random command outcomes on both API paths and checks that a rejected order resets all previous result values. The engine profiler adds `--reuse-result` and CI runs a third configuration: pre-reserved ID indexes plus a pre-reserved trade-result vector. All result buffers are local and require caller synchronization; the engine remains single-writer.
 
 **Measurement caution:** The baseline and reuse modes have different result-storage lifetimes; vector clearing avoids allocations but may change the timing of deallocation. Compare measured allocations and latency carefully. All reported results are single-thread C++ engine measurements, not full trading-platform throughput.
+
+## Bounded FIFO list-node recycling experiment
+
+An opt-in `set_order_node_cache_limit(N)` retains at most N removed `std::list` order nodes for later reuse, using list `splice` between the active price-level queue and the private recycled-node list. Both fully filled maker orders and user-cancelled orders can enter the cache, and later resting orders reuse them. A cache limit of zero disables recycling and releases any cached nodes. The default is **off**.
+
+The cache holds no live orders; each recycled node is reinitialised with the new order ID and remaining quantity and inserted at the *end* of the new price-level queue, preserving FIFO. Existing hash-index entries are removed before caching the old node; new ones are built when reusing it. Tests include cancellation/reuse on the same price level, maker-fill reuse, changing the cache limit, and seeded comparison against the independent reference implementation.
+
+The profiler now includes a fourth same-workload run with `--reserve-orders --reuse-result --recycle-nodes` and a 1024-node cache. This does not eliminate allocations from ID nodes, new price levels, hash bookkeeping or trade-result growth beyond reserved capacity. Do **not** claim zero allocations, even if a narrower warmed workload happens to exhibit zero calls.
+
+A bounded cache can retain memory longer, while `std::list::splice` operations assume identical list allocators and a single-writer engine; this code still needs wider stress/fault testing before production use.
