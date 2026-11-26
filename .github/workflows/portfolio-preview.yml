@@ -70,7 +70,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   browser-smoke:
-    runs-on: ubuntu-latest
+    # Playwright 1.56 Chromium binary supports Ubuntu 24.04, not GitHub's ubuntu-26.04 latest.
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
