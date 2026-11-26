@@ -17,6 +17,16 @@ def test_static_export_has_only_two_files_and_relative_links(tmp_path):
     assert 'href="snapshot.json"' in document
     assert 'href="/api/preview"' not in document
     assert "READ-ONLY" in document
+    assert 'href="#main"' in document
+    assert 'aria-label="TradeLoop architecture"' in document
+    assert "Synthetic resting and completed orders" in document
+    assert "Fictional executed trade" in document
+    assert "prefers-reduced-motion" in document
+    assert "docs/CV_EVIDENCE.md" in document
+    assert "docs/PHASE_ACCEPTANCE.md" in document
+    assert "actions/runs/45859383584" in document
+    assert "actions/runs/45859859261" in document
+    assert "actions/runs/45860886900" in document
     assert "DemoBuyer" in payload
     assert "<script" not in document.lower()
     assert "<form" not in document.lower()
