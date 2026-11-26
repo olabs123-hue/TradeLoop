@@ -35,8 +35,29 @@ jobs:
         run: python -m pytest tests/test_pg_bot_repeatability.py tests/test_pg_bot_timing.py -q
       - name: Start disposable Redpanda and PostgreSQL
         run: |
-          docker compose -f compose.full.yml up -d redpanda postgres
+          docker compose -f compose.full.yml up -d --wait redpanda postgres
           docker compose -f compose.full.yml ps
+      - name: Wait for Kafka metadata and PostgreSQL connections
+        env:
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+        run: |
+          python - <<'PY'
+          import os, time
+          import psycopg
+          from confluent_kafka.admin import AdminClient
+          deadline=time.monotonic()+90
+          while True:
+              try:
+                  with psycopg.connect(os.environ['TRADELOOP_PG_DSN'], connect_timeout=3) as conn:
+                      assert conn.execute('SELECT 1').fetchone()[0]==1
+                  AdminClient({'bootstrap.servers':'localhost:9092'}).list_topics(timeout=5)
+                  print('PASS disposable PostgreSQL and Kafka metadata ready')
+                  break
+              except Exception as exc:
+                  if time.monotonic()>deadline:
+                      raise RuntimeError('disposable database/broker startup timed out') from exc
+                  time.sleep(2)
+          PY
       - name: Execute repeated 4- and 8-bot workloads (3 runs each)
         env:
           TRADELOOP_DISPOSABLE_INTEGRATION: '1'
