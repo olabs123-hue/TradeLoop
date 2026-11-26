@@ -37,6 +37,12 @@ def summarize(folder: Path) -> dict:
         for name in ("p50_ms", "p95_ms", "p99_ms", "max_ms"):
             if not isinstance(data.get(name), (float, int)) or data[name] < 0:
                 raise EvidenceError("missing timing statistic " + name)
+    monitoring = read(folder, "pg-monitoring-smoke.json")
+    if (monitoring.get("healthy_scrapes") != 3 or
+        monitoring.get("all_accounting_samples_healthy") is not True or
+        monitoring.get("missing_projection_returns_http_503_and_up_zero") is not True or
+        monitoring.get("public_listener_enabled") is not False):
+        raise EvidenceError("live loopback observability verification failed")
     replays = read(folder, "pg-event-replays.json")
     if (replays.get("trials") != 25 or replays.get("matching_state_hashes") != 25 or
         replays.get("all_balances_positions_and_ledger_equal") is not True or
@@ -87,6 +93,11 @@ def summarize(folder: Path) -> dict:
             "committed_event_snapshot_trials": 25,
             "matching_state_hashes": 25,
             "complete_positions_and_ledger_equal": True,
+        },
+        "observability": {
+            "repeated_live_loopback_prometheus_scrapes": 3,
+            "correctly_detected_missing_projection": True,
+            "publicly_hosted": False,
         },
         "fault_injection": {
             "total_verified_disposable_runs": 8,
