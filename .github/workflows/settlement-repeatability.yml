@@ -1,0 +1,61 @@
+name: TradeLoop repeated PostgreSQL/Kafka settlement benchmark
+on:
+  pull_request:
+    paths:
+      - 'tests/pg_bot_repeatability.py'
+      - 'tests/test_pg_bot_repeatability.py'
+      - 'tests/pg_bot_latency.py'
+      - '.github/workflows/settlement-repeatability.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tests/pg_bot_repeatability.py'
+      - 'tests/test_pg_bot_repeatability.py'
+      - 'tests/pg_bot_latency.py'
+      - '.github/workflows/settlement-repeatability.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  repeatability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile real C++ command matcher
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+      - name: Install broker/database Python dependencies
+        run: python -m pip install -r exchangeapp/requirements.txt
+      - name: Unit-test repeatability acceptance
+        run: python -m pytest tests/test_pg_bot_repeatability.py tests/test_pg_bot_timing.py -q
+      - name: Start disposable Redpanda and PostgreSQL
+        run: |
+          docker compose -f compose.full.yml up -d redpanda postgres
+          docker compose -f compose.full.yml ps
+      - name: Execute repeated 4- and 8-bot workloads (3 runs each)
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+          KAFKA_BOOTSTRAP: 'localhost:9092'
+        run: |
+          mkdir -p benchmark-results
+          python -m tests.pg_bot_repeatability --rounds 3 --trades-per-bot 8 --output benchmark-results/pg-bot-repeatability.json
+      - name: Preserve every run and reconciliation outcome
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradeloop-settlement-repeatability-${{ github.run_id }}
+          path: benchmark-results/pg-bot-repeatability.json
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Diagnose failed disposable integration
+        if: failure()
+        run: docker compose -f compose.full.yml logs --tail 80 postgres redpanda
+      - name: Tear down disposable database and broker
+        if: always()
+        run: docker compose -f compose.full.yml down -v
