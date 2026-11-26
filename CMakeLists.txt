@@ -23,6 +23,9 @@ add_test(NAME engine_tests COMMAND engine_tests)
 add_executable(engine_benchmark benchmarks/engine_benchmark.cpp)
 target_link_libraries(engine_benchmark PRIVATE tradeloop_engine)
 
+add_executable(engine_profile benchmarks/engine_profile.cpp)
+target_link_libraries(engine_profile PRIVATE tradeloop_engine)
+
 add_executable(journal_tests tests/journal_tests.cpp)
 target_link_libraries(journal_tests PRIVATE tradeloop_journal)
 add_test(NAME journal_tests COMMAND journal_tests)
