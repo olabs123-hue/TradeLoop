@@ -68,6 +68,24 @@ def summarize_fault_verification_times(clients, consumer, db_midtx, restarts):
     }
 
 
+def validate_matcher_child_crash(report: dict) -> float:
+    required = (
+        "matcher_child_sigkill_confirmed",
+        "failure_transaction_rolled_back",
+        "state_hash_unchanged_after_failure",
+        "healthy_matcher_manual_retry_settled_once",
+        "ledger_and_replay_ok",
+    )
+    if not all(report.get(key) is True for key in required):
+        raise EvidenceError("compiled C++ matcher SIGKILL or retry verification missing")
+    if report.get("production_automatic_failover_proven") is not False:
+        raise EvidenceError("unexpected automatic failover claim")
+    elapsed = report.get("restart_and_verified_retry_seconds")
+    if type(elapsed) not in (int, float) or not math.isfinite(elapsed) or elapsed < 0:
+        raise EvidenceError("invalid matcher child recovery timing")
+    return elapsed
+
+
 def summarize(folder: Path) -> dict:
     bots = [read(folder, "pg-bot-lag.json"), read(folder, "pg-bot-lag-8bots.json")]
     for expected_bots, data in zip((4, 8), bots):
@@ -94,6 +112,8 @@ def summarize(folder: Path) -> dict:
         not all(record.get("state_hash_equal") is True for record in replays["details"])):
         raise EvidenceError("not all 25 state hash replays passed")
 
+    matcher_crash = read(folder, "matcher-child-kill.json")
+    matcher_retry_s = validate_matcher_child_crash(matcher_crash)
     clients = read(folder, "pg-client-kills.json")
     consumer = read(folder, "consumer-kill.json")
     db_midtx = read(folder, "pg-midtransaction-crash.json")
@@ -146,6 +166,9 @@ def summarize(folder: Path) -> dict:
         "fault_injection": {
             "total_verified_disposable_runs": 8,
             "client_precommit_sigkills": 3,
+            "additional_compiled_cpp_matcher_child_sigkills": 1,
+            "total_verified_including_matcher_child": 9,
+            "matcher_manual_retry_reconciliation_seconds": matcher_retry_s,
             "consumer_postcommit_preoffset_sigkills": 1,
             "postgres_server_midtx_sigkills": 1,
             "postgres_intentional_stop_restarts": 3,
