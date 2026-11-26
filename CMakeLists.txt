@@ -34,6 +34,10 @@ add_executable(bounded_mixed_profile benchmarks/bounded_mixed_profile.cpp)
 target_link_libraries(bounded_mixed_profile PRIVATE tradeloop_engine)
 add_test(NAME bounded_mixed_profile COMMAND bounded_mixed_profile)
 
+add_executable(indexed_mixed_profile benchmarks/indexed_mixed_profile.cpp)
+target_link_libraries(indexed_mixed_profile PRIVATE tradeloop_engine)
+add_test(NAME indexed_mixed_profile COMMAND indexed_mixed_profile)
+
 add_executable(journal_tests tests/journal_tests.cpp)
 target_link_libraries(journal_tests PRIVATE tradeloop_journal)
 add_test(NAME journal_tests COMMAND journal_tests)
