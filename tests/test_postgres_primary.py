@@ -102,5 +102,23 @@ def test_postgres_authoritative_settlement_replay_and_concurrency():
         assert len(received)==count
         assert [x['event_id'] for x in received]==[x['stable_id'] for x in initial]
         assert len(set(x['event_id'] for x in received))==count
+
+        # An independent PostgreSQL schema replays the Kafka events,
+        # without reading the primary accounting tables.
+        import psycopg
+        from psycopg import sql
+        from bridge.pg_projection import install,apply_event,verify
+        with psycopg.connect(x.dsn,autocommit=True) as conn:
+            conn.execute('CREATE SCHEMA IF NOT EXISTS tradeloop_primary_projection')
+            conn.execute('SET search_path TO tradeloop_primary_projection')
+            install(conn)
+            assert all(apply_event(conn,e) for e in received)
+            assert all(apply_event(conn,e) is False for e in received)
+            report=verify(conn)
+            assert report['balanced']
+            assert report['fills']==len(x.state()['fills'])
+            projected=conn.execute('SELECT id,cash,inventory FROM projected_accounts ORDER BY id').fetchall()
+            primary=x.state()['accounts']
+            assert projected==[(a['id'],a['cash'],a['inventory']) for a in primary]
     finally:
         consumer.close()

@@ -107,3 +107,7 @@ The original SQLite demonstration remains the default. The PostgreSQL-authoritat
 ### PostgreSQL-primary outbox and failure checks
 
 The experimental primary now has a separate `exchangeapp.pg_outbox` publisher to Kafka topic `tradeloop.pgprimary.v1`, with broker ACK-before-cursor advancement. A live broker test verifies event IDs and delivery. Two actual SIGKILL events of an order-processing process before the PostgreSQL commit verify transaction rollback; mock producer failures verify no cursor advancement. This does not establish multi-node high availability, power-loss durability, authenticated accounts, or guaranteed broker recovery time.
+
+### PostgreSQL-primary Kafka projection (experimental)
+
+Use `docker compose -f compose.full.yml -f compose.pg_primary.yml up --build -d postgres redpanda demo-pg outbox-pg projection-pg`. The dedicated `tradeloop.pgprimary.v1` topic carries committed primary events; a consumer rebuilds an **independent PostgreSQL schema** (`tradeloop_primary_projection`) with idempotent event IDs and Kafka offsets committed after the database transaction. The integration test compares all primary and projected balances and replays every event to verify deduplication. This is **not** HA, high throughput, account-scoped authentication, or production readiness.

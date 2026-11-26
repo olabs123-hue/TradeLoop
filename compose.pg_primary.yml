@@ -9,3 +9,17 @@ services:
       TRADELOOP_DEMO_TOKEN: ${TRADELOOP_DEMO_TOKEN:-}
     depends_on:
       postgres: {condition: service_healthy}
+  outbox-pg:
+    build: {context: ., dockerfile: Dockerfile.demo}
+    command: ["python", "-m", "exchangeapp.pg_outbox", "--dsn", "postgresql://tradeloop:tradeloop@postgres:5432/tradeloop", "--bootstrap", "redpanda:9093"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redpanda: {condition: service_started}
+    restart: on-failure
+  projection-pg:
+    build: {context: ., dockerfile: Dockerfile.demo}
+    command: ["python", "-m", "bridge.pg_projection", "--dsn", "postgresql://tradeloop:tradeloop@postgres:5432/tradeloop", "--bootstrap", "redpanda:9093", "--topic", "tradeloop.pgprimary.v1", "--schema", "tradeloop_primary_projection"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redpanda: {condition: service_started}
+    restart: on-failure

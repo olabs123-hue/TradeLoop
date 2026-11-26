@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 
 TOPIC='tradeloop.settlement.v1'
 
@@ -101,8 +102,15 @@ def main():
     parser.add_argument('--dsn',default=os.environ.get('TRADELOOP_PG_DSN','postgresql://tradeloop:tradeloop@localhost:5432/tradeloop'))
     parser.add_argument('--bootstrap',default=os.environ.get('KAFKA_BOOTSTRAP','localhost:9092'))
     parser.add_argument('--topic',default=TOPIC)
+    parser.add_argument('--schema',default=os.environ.get('TRADELOOP_PROJECTION_SCHEMA',''))
     args=parser.parse_args()
     conn=psycopg.connect(args.dsn,autocommit=True)
+    if args.schema:
+        if not re.fullmatch(r'[a-z][a-z0-9_]{0,50}',args.schema):
+            raise ValueError('invalid PostgreSQL projection schema')
+        from psycopg import sql
+        conn.execute(sql.SQL('CREATE SCHEMA IF NOT EXISTS {}').format(sql.Identifier(args.schema)))
+        conn.execute(sql.SQL('SET search_path TO {}').format(sql.Identifier(args.schema)))
     install(conn)
     consumer=Consumer({'bootstrap.servers':args.bootstrap,'group.id':'tradeloop-pg-projection-v1',
                        'enable.auto.commit':False,'auto.offset.reset':'earliest'})
