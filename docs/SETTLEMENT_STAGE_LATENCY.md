@@ -20,3 +20,11 @@ The JSON report exposes:
 `tests/pg_bot_latency.py` and the six-cohort `tests/pg_bot_repeatability.py` execute on disposable CI PostgreSQL/Redpanda using the original Kafka outbox and idempotent projection. `tests/test_settlement_stage_latency.py` covers publisher callback wrapping, delivery failures, and out-of-order callback scheduling.
 
 No real trading or public service is involved. CI event history, rebalance time, queue backlog and database contention can affect latency. A single-host test with a small batch of bot trades **cannot certify continuous low-p99 production settlement or a trading SLA**. Use the stage measurements to prioritize profiling and eliminate identified bottlenecks before making such a claim.
+
+## Comparable cohorts: fully reconciled pre-run baseline
+
+Each short bot cohort now starts **only after** an independent PostgreSQL projection has caught up with every committed primary event from earlier cohorts and the publisher outbox is empty. Previously, the test created an empty projection schema but started timing new orders immediately, even though its consumer was configured with `auto.offset.reset=earliest` and was still replaying historical events. That mixed historical recovery workload into settlement p99 measurements and made later cohorts non-comparable.
+
+The baseline gate checks the same full account/fill/event/ledger reconciliation used at completion; if it cannot finish within the configured budget, the test fails rather than emitting misleading latency figures. Each report records `baseline_replay_seconds`, reconciliation attempt count and the number of matched preexisting event IDs. This **separates** historical replay from the current cohort, but does not remove CI scheduling noise, single-host bottlenecks, or establish sustained production latency.
+
+For an apples-to-apples performance comparison, run baseline-adjusted results across multiple workflow runs and retain every p99. Never present a single best cohort result as the system's SLA.
