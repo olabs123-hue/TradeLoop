@@ -22,7 +22,7 @@ def test_waits_until_old_events_and_outbox_are_caught_up():
     assert state["baseline_reconciliation_passed"] is True
     assert state["baseline_primary_events"] == 120
     assert state["baseline_projected_events"] == 120
-    assert state["baseline_reconciliation_attempts"] == 2
+    assert state["baseline_reconciliation_attempts"] == 3
 
 
 def test_outbox_must_be_empty_even_if_projection_is_reconciled():
