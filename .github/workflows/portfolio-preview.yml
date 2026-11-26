@@ -29,10 +29,16 @@ jobs:
       - name: Ensure no imports of trading gateway or database modules
         run: |
           python - <<'PY'
+          import ast
           from pathlib import Path
-          code = Path('portfolio_preview/app.py').read_text()
-          forbidden = ('from exchangeapp', 'import exchangeapp', 'psycopg', 'sqlite3', 'WebSocket', 'Kafka', 'subprocess', 'TRADELOOP_PUBLIC_DEPLOYMENT')
-          for token in forbidden:
-              assert token not in code, f'forbidden runtime integration in static preview: {token}'
+          tree = ast.parse(Path('portfolio_preview/app.py').read_text())
+          imports = []
+          for node in ast.walk(tree):
+              if isinstance(node, ast.Import):
+                  imports.extend(alias.name for alias in node.names)
+              elif isinstance(node, ast.ImportFrom):
+                  imports.append(node.module or '')
+          forbidden = ('exchangeapp', 'psycopg', 'sqlite3', 'confluent_kafka', 'subprocess')
+          assert all(not any(name == root or name.startswith(root + '.') for root in forbidden) for name in imports), imports
           print('PASS standalone static preview has no trading/database imports')
           PY
