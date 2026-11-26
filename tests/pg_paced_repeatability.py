@@ -49,7 +49,7 @@ def summarize(reports, *, trades_per_bot=20, pace_ms=200):
     return {
         "scope": "6 independent rate-paced closed-loop synthetic cohorts on one CI host",
         "requested_per_bot_trade_start_interval_ms": pace_ms,
-        "total_fills_reconciled": 6 * trades_per_bot * 2,
+        "total_fills_reconciled": 3 * trades_per_bot * (4 + 8),
         "cohorts": cohorts,
         "all_paced_lab_budgets_met": all(c["all_rounds_under_2500ms_lab_budget"] for c in cohorts),
         "production_slo_proven": False,
