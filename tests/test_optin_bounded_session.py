@@ -84,3 +84,29 @@ def test_actual_bounded_command_session_matching_has_zero_intercepted_news():
         "canceled": "5000", "rejected": "0",
         "intercepted_new_calls": "0",
     }
+
+
+def test_matching_p99_throughput_and_allocations_measured_on_same_engine():
+    commands = []
+    for i in range(5000):
+        base = 4*i+1
+        commands.extend([
+            f"N {base} S 100 1", f"N {base+1} S 100 1",
+            f"N {base+2} S 102 1", f"C {base+2}",
+            f"N {base+3} B 100 2",
+        ])
+    process = subprocess.run(
+        [BOUNDED, "--profile-matching"],
+        input="\n".join(commands) + "\n",
+        text=True, capture_output=True, check=True, timeout=25,
+    )
+    assert not process.stdout
+    assert "MATCH_PROFILE " in process.stderr
+    report = dict(part.split("=", 1) for part in
+                  process.stderr.split("MATCH_PROFILE ", 1)[1].strip().split())
+    assert report["submitted"] == "20000"
+    assert report["canceled"] == "5000"
+    assert report["rejected"] == "0"
+    assert report["intercepted_new_calls"] == "0"
+    assert float(report["submit_p99_us"]) > 0
+    assert float(report["submit_calls_per_sec"]) > 0
