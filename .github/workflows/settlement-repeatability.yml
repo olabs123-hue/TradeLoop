@@ -32,7 +32,7 @@ permissions:
 jobs:
   repeatability:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -114,7 +114,7 @@ jobs:
           assert report['full_reconciliation_passed'] is True
           print('PASS pooled PG market, 32 reconciled synthetic fills')
           PY
-      - name: Controlled ABBA pooled versus unpooled 4-bot comparison
+      - name: Controlled ABBA plus reversed BAAB pooled/unpooled comparison
         env:
           TRADELOOP_DISPOSABLE_INTEGRATION: '1'
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'

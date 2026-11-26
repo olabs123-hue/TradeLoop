@@ -1,9 +1,9 @@
-"""Same-run ABBA comparison of opt-in pooled vs default PG market connections.
+"""Same-run ABBA + reversed BAAB comparison of pooled vs default PG connections.
 
 This is a controlled *lab comparison*, not a claim of production performance.
-Four 4-bot cohorts trade fictional assets, with a reconciled historical baseline
-before each and a separate projection/consumer group. ABBA reduces linear
-runner-warmup drift but cannot eliminate environmental or order effects.
+Eight 4-bot cohorts trade fictional assets, with complete historical replay
+before each and a separate projection/consumer group. Reversing the ABBA
+assignment in a second block checks the earlier result against ordering drift.
 """
 from __future__ import annotations
 
@@ -15,7 +15,8 @@ from pathlib import Path
 
 from tests.pg_bot_latency import run
 
-ORDER = (False, True, True, False)
+BLOCKS = ((False, True, True, False), (True, False, False, True))
+ORDER = tuple(mode for block in BLOCKS for mode in block)
 METRICS = (
     "pg_primary_connection", "pg_primary_advisory_lock_wait",
     "pg_primary_locked_execution", "pg_primary_tx_total",
@@ -34,10 +35,10 @@ def _stat(report, metric, key="p50_ms"):
 
 def summarize(reports, *, bots=4, trades_per_bot=8):
     if len(reports) != len(ORDER) or not 1 <= trades_per_bot <= 20:
-        raise AssertionError("requires complete four-run ABBA comparison")
+        raise AssertionError("requires complete eight-run ABBA/BAAB comparison")
     if [r.get("market_connection_pool_enabled") for r in reports] != list(ORDER):
-        raise AssertionError("must preserve ABBA order: default, pool, pool, default")
-    if len({r.get("bot_prefix") for r in reports}) != 4:
+        raise AssertionError("must preserve ABBA then BAAB run order")
+    if len({r.get("bot_prefix") for r in reports}) != len(ORDER):
         raise AssertionError("each run needs fresh fictional accounts")
     grouped = {"unpooled": [], "pooled": []}
     for report in reports:
@@ -75,13 +76,42 @@ def summarize(reports, *, bots=4, trades_per_bot=8):
                 for metric in METRICS
             },
         }
+    block_checks = []
+    for block_index, block in enumerate(BLOCKS):
+        subset = reports[4 * block_index:4 * (block_index + 1)]
+        baseline = [r for r in subset if not r["market_connection_pool_enabled"]]
+        pooled = [r for r in subset if r["market_connection_pool_enabled"]]
+        if len(baseline) != 2 or len(pooled) != 2:
+            raise AssertionError("each reversed block needs two runs per mode")
+        baseline_connection_p50 = statistics.median(
+            _stat(r, "pg_primary_connection") for r in baseline
+        )
+        pooled_connection_p50 = statistics.median(
+            _stat(r, "pg_primary_connection") for r in pooled
+        )
+        block_checks.append({
+            "block": block_index + 1,
+            "sequence": ["pooled" if value else "unpooled" for value in block],
+            "settlement_p99_ms_unpooled": [r["p99_ms"] for r in baseline],
+            "settlement_p99_ms_pooled": [r["p99_ms"] for r in pooled],
+            "median_connection_p50_difference_ms": round(
+                baseline_connection_p50 - pooled_connection_p50, 3
+            ),
+            "pooled_checkout_median_lower_in_block": (
+                pooled_connection_p50 < baseline_connection_p50
+            ),
+        })
     pooled_p50 = data["pooled"]["transaction_stages"]["pg_primary_connection"]["median_p50_ms"]
     default_p50 = data["unpooled"]["transaction_stages"]["pg_primary_connection"]["median_p50_ms"]
     return {
         "schema_version": 1,
-        "scope": "one disposable single-host ABBA 4-bot comparison; 2 short runs per mode",
-        "sequence": ["unpooled", "pooled", "pooled", "unpooled"],
-        "total_reconciled_fills": 4 * bots * trades_per_bot,
+        "scope": "one disposable single-host ABBA/BAAB 4-bot experiment; four short runs per mode",
+        "sequence": ["pooled" if value else "unpooled" for value in ORDER],
+        "blocks": block_checks,
+        "pooled_checkout_lower_in_both_blocks": all(
+            b["pooled_checkout_median_lower_in_block"] for b in block_checks
+        ),
+        "total_reconciled_fills": len(ORDER) * bots * trades_per_bot,
         "both_modes_reconciled": True,
         "modes": data,
         "observed_connection_median_p50_difference_ms": round(
@@ -89,8 +119,8 @@ def summarize(reports, *, bots=4, trades_per_bot=8):
         "statistically_significant_improvement_proven": False,
         "production_slo_proven": False,
         "limitations": (
-            "ABBA reduces but does not eliminate CI warmup/order effects; "
-            "two measurements per mode, no sustained workload, "
+            "reversed ABBA/BAAB reduces but does not eliminate CI order effects; "
+            "four measurements per mode in one runner, no sustained workload, "
             "settlement and primary transaction p99 are different distributions"
         ),
     }
@@ -99,7 +129,7 @@ def summarize(reports, *, bots=4, trades_per_bot=8):
 def execute(*, bots=4, trades_per_bot=8):
     reports = []
     for sequence, use_pool in enumerate(ORDER):
-        prefix = "ABBA" + str(sequence) + ("Pool" if use_pool else "Base")
+        prefix = "Cycle" + str(sequence) + ("Pool" if use_pool else "Base")
         report = run(
             bots=bots, trades_per_bot=trades_per_bot,
             bot_prefix=prefix, timeout=120, use_pool=use_pool,
