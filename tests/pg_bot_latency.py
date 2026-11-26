@@ -62,29 +62,37 @@ def summarize_delivery_stages_ms(commit_times, broker_ack_times, observed_times,
     publication = []
     ack_to_projection = []
     pre_response_acks = 0
+    observed_before_ack_callbacks = 0
     for key in pairs:
         returned = commit_times[key]
         acked = broker_ack_times[key]
         projected = observed_times[key]
-        if acked > projected:
-            raise ValueError("projection timestamp precedes broker acknowledgement")
-        ack_to_projection.append((projected - acked) / 1e6)
+        # Consumer may apply the event before the publisher application
+        # dispatches its delivery callback; these timestamps are not broker
+        # arrival timestamps. Count instead of fabricating a negative lag.
+        if acked <= projected:
+            ack_to_projection.append((projected - acked) / 1e6)
+        else:
+            observed_before_ack_callbacks += 1
         if acked >= returned:
             publication.append((acked - returned) / 1e6)
         else:
             pre_response_acks += 1
     return {
         "broker_ack_count": len(pairs),
+        "projections_before_ack_callback": observed_before_ack_callbacks,
+        "ack_to_projection_valid_samples": len(ack_to_projection),
         "broker_acks_before_order_response": pre_response_acks,
         "postresponse_publish_samples": len(publication),
         "order_response_to_broker_ack_p99_ms": (
             round(percentile(publication, .99), 3) if publication else None
         ),
-        "broker_ack_to_pg_projection_p99_ms": round(
-            percentile(ack_to_projection, .99), 3
+        "broker_ack_to_pg_projection_p99_ms": (
+            round(percentile(ack_to_projection, .99), 3)
+            if ack_to_projection else None
         ),
-        "observed_broker_ack_to_pg_projection_max_ms": round(
-            max(ack_to_projection), 3
+        "observed_broker_ack_to_pg_projection_max_ms": (
+            round(max(ack_to_projection), 3) if ack_to_projection else None
         ),
     }
 
