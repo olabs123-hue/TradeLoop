@@ -51,6 +51,80 @@ def summarize_lags_ms(commit_times, observed_times, pairs):
     }
 
 
+def summarize_delivery_stages_ms(commit_times, broker_ack_times, observed_times, pairs):
+    """Stage timing inside one process using monotonic clock samples.
+
+    Some Kafka ACKs can precede the caller's order-return timestamp; report
+    those explicitly instead of pretending negative time is possible.
+    """
+    if any(key not in broker_ack_times for key in pairs):
+        raise ValueError("missing broker acknowledgements for projected fills")
+    publication = []
+    ack_to_projection = []
+    pre_response_acks = 0
+    observed_before_ack_callbacks = 0
+    for key in pairs:
+        returned = commit_times[key]
+        acked = broker_ack_times[key]
+        projected = observed_times[key]
+        # Consumer may apply the event before the publisher application
+        # dispatches its delivery callback; these timestamps are not broker
+        # arrival timestamps. Count instead of fabricating a negative lag.
+        if acked <= projected:
+            ack_to_projection.append((projected - acked) / 1e6)
+        else:
+            observed_before_ack_callbacks += 1
+        if acked >= returned:
+            publication.append((acked - returned) / 1e6)
+        else:
+            pre_response_acks += 1
+    return {
+        "broker_ack_count": len(pairs),
+        "projections_before_ack_callback": observed_before_ack_callbacks,
+        "ack_to_projection_valid_samples": len(ack_to_projection),
+        "broker_acks_before_order_response": pre_response_acks,
+        "postresponse_publish_samples": len(publication),
+        "order_response_to_broker_ack_p99_ms": (
+            round(percentile(publication, .99), 3) if publication else None
+        ),
+        "broker_ack_to_pg_projection_p99_ms": (
+            round(percentile(ack_to_projection, .99), 3)
+            if ack_to_projection else None
+        ),
+        "observed_broker_ack_to_pg_projection_max_ms": (
+            round(max(ack_to_projection), 3) if ack_to_projection else None
+        ),
+    }
+
+
+class ObservedProducer:
+    """Record delivery ACK time while preserving the real producer callback."""
+
+    def __init__(self, producer, acknowledged_times, lock):
+        self.producer = producer
+        self.acknowledged_times = acknowledged_times
+        self.lock = lock
+
+    def produce(self, topic, key, value, on_delivery):
+        event_id = json.loads(value)["event_id"]
+
+        def record_delivery(error, message):
+            if error is None:
+                with self.lock:
+                    self.acknowledged_times[event_id] = time.perf_counter_ns()
+            on_delivery(error, message)
+
+        return self.producer.produce(
+            topic, key=key, value=value, on_delivery=record_delivery
+        )
+
+    def poll(self, timeout):
+        return self.producer.poll(timeout)
+
+    def flush(self, timeout):
+        return self.producer.flush(timeout)
+
+
 def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
     if not DSN:
         raise RuntimeError("requires TRADELOOP_PG_DSN for disposable integration database")
@@ -71,11 +145,15 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
     pending_start = outbox.cursor()
     commit_times = {}
     observed_times = {}
+    broker_ack_times = {}
     errors = []
     stop = threading.Event()
     publisher_finished = threading.Event()
     lock = threading.Lock()
-    producer = Producer({"bootstrap.servers": BOOTSTRAP, "enable.idempotence": True, "acks": "all"})
+    producer = ObservedProducer(
+        Producer({"bootstrap.servers": BOOTSTRAP, "enable.idempotence": True, "acks": "all"}),
+        broker_ack_times, lock,
+    )
     consumer = Consumer({
         "bootstrap.servers": BOOTSTRAP,
         "group.id": "tradeloop-bot-lag-" + str(time.time_ns()),
@@ -167,6 +245,9 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
     # Actual successful order-return timestamp is sampled per fill, not
     # after its bot loop; excluded pre-response projections are explicit.
     timing = summarize_lags_ms(commit_times, observed_times, pairs)
+    stages = summarize_delivery_stages_ms(
+        commit_times, broker_ack_times, observed_times, pairs
+    )
     report = check(DSN, SCHEMA)
     if not report["ok"]:
         raise AssertionError("reconciliation failed: " + str(report))
@@ -177,10 +258,11 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
         "bot_prefix": bot_prefix,
         "fills_observed": len(pairs),
         **timing,
+        **stages,
         "clamped_negative_samples": 0,  # no timing samples are clamped
         "publisher_cursor_before": pending_start,
         "full_reconciliation_passed": True,
-        "limitations": "small short-lived single-node simulator; excludes projection-before-response samples from percentile; no steady-state SLA, broker/network HA or public security review",
+        "limitations": "short one-node lab; ACK measured in process callback (not broker fsync); stage p99s are separate distributions and must not be added; excludes pre-response projections from end-to-end percentile; no production SLA",
     }
 
 
