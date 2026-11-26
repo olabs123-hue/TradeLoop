@@ -1,0 +1,61 @@
+name: TradeLoop local Prometheus and Grafana acceptance
+on:
+  pull_request:
+    paths:
+      - 'monitoring/**'
+      - 'compose.observability.yml'
+      - 'compose.full.yml'
+      - 'tests/observability_stack_live.py'
+      - '.github/workflows/observability.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'monitoring/**'
+      - 'compose.observability.yml'
+      - 'compose.full.yml'
+      - 'tests/observability_stack_live.py'
+      - '.github/workflows/observability.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-observability:
+    # Explicit runner pin for reproducible Docker networking and tooling.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the running stack only exposes host-loopback ports
+        run: |
+          python - <<'PY'
+          import json, subprocess
+          commands=['docker','compose','-f','compose.full.yml','-f','compose.observability.yml','config','--format','json']
+          config=json.loads(subprocess.check_output(commands, text=True))
+          for name in ('demo', 'prometheus', 'grafana'):
+              for port in config['services'][name].get('ports',[]):
+                  assert port.get('host_ip') == '127.0.0.1', (name, port)
+          print('PASS all local demo, Prometheus and Grafana published ports bind to loopback')
+          PY
+      - name: Start genuine demo, Prometheus and Grafana containers
+        run: |
+          docker compose -f compose.full.yml -f compose.observability.yml up -d --build demo prometheus grafana
+          docker compose -f compose.full.yml -f compose.observability.yml ps
+      - name: Verify Prometheus target and provisioned Grafana dashboard
+        run: python -m tests.observability_stack_live
+      - name: Archive local monitoring evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradeloop-local-observability-${{ github.run_id }}
+          path: benchmark-results/observability-live.json
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Diagnose local monitoring failures
+        if: failure()
+        run: docker compose -f compose.full.yml -f compose.observability.yml logs --tail 80 demo prometheus grafana
+      - name: Destroy disposable monitoring stack
+        if: always()
+        run: docker compose -f compose.full.yml -f compose.observability.yml down -v
