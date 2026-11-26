@@ -31,3 +31,11 @@ The optional binary is **not** an approval to deploy the trading API publicly, s
 `tests/test_optin_bounded_session.py` now streams 20,000 accepted fictional limit orders and 5,000 cancellations through this **real opt-in command executable** in 5,000 deterministic FIFO cycles, requiring `intercepted_new_calls=0`. This is stronger than a microbenchmark-only allocation check, but **still not proof** that the whole trading platform or default unrestricted engine allocates no memory.
 
 Run the full integrated CI workflow to verify this. Do not use the zero-intercept figure in the original CV without stating the restricted bounded matching path and explicit test workload.
+
+## Coherent profile of the same opt-in session
+
+The alternative executable now also supports `--profile-matching`. It reads the same N/C command format but suppresses per-command JSON output and reports to stderr: accepted/rejected submission count, cancellations, global `new/new[]` calls intercepted **inside** bounded matching/cancel calls, nearest-rank **submit p99 µs**, and matching-only submit calls per second.
+
+The matching duration times each `submit_into` call (including timer-call overhead), **excluding** stdin tokenization, request serialization, cancellations, stdout, API, Kafka and PostgreSQL. Throughput is `accepted + rejected submissions` divided by the sum of individually timed submission durations, not total process wall-clock time or end-to-end order processing throughput. The same 20,000-submit / 5,000-cancellation synthetic workload is verified in CI; results depend on the runner and are not a production latency guarantee.
+
+This supplies a coherent **single bounded matching-path** p99, throughput and intercepted-allocation measurement, instead of combining the unrestricted engine's throughput with the bounded prototype's memory measurements. Do **not** transplant the bounded numbers to the default matcher or full trading platform.
