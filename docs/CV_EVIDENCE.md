@@ -102,3 +102,27 @@ The [paired benchmark run 45850164651](https://github.com/olabs123-hue/TradeLoop
 - Measured ratio: **1.704×**. All final state hashes matched, and both modes passed independent ledger and deterministic replay checks.
 
 **Scope:** This is a single-host, sequential **SQLite** experiment, *not* full REST, Kafka, PostgreSQL-authoritative settlement or a production trading throughput claim. The worker remains private to its parent process; there is no distributed fencing or independent multi-node lease. The existing default and PostgreSQL primary paths are unchanged.
+
+## Six-phase engineering verification — CV claim boundaries
+
+Verified C++ engine-only profile [run 45859383584](https://github.com/olabs123-hue/TradeLoop/actions/runs/45859383584):
+
+- Original `MatchingEngine` on 100,000 synthetic limit orders: p99 **1.682 µs**, measured **4.912M orders/s**, **327,103** intercepted new/new[] calls. This is not a zero-allocation hot path.
+- A **separate fixed-price-indexed bounded prototype** passed 10,000 seeded independent reference operations and a restricted 20,000-submit/5,000-cancel test with **0 intercepted new/new[] calls**. In that small bounded test, submit p99 **0.050 µs** and cancel p99 **0.031 µs**. This prototype is **not** the engine used for database settlement. Never conflate its allocation result with the 100,000-order production-like engine profile.
+
+Real PostgreSQL/Kafka integration [run 45859101005](https://github.com/olabs123-hue/TradeLoop/actions/runs/45859101005) passed broker restart, exact reconciliation and a disposable **4-bot × 8-trade** projected settlement-lag benchmark. Its p99 for this particular run was **7,997.954 ms**, with high variability across independent CI executions. This is *not* an acceptable claim of steady-state low-latency settlement and should not be quoted without the complete workload and scope.
+
+A new `exchangeapp/event_replay.py` independently reconstructs fictional balances, position values, order statuses and all ledger postings from **committed event records**, and verifies the same canonical state hash as the live simulator. This is **not** a fresh Kafka-cluster disaster-recovery rebuild.
+
+The local `exchangeapp.pg_metrics` exporter and `monitoring/` example provide reconciliation, outbox backlog and optional Kafka consumer committed-offset lag gauges, plus a Grafana JSON dashboard and local alert rules. These features are not deployed on any public infrastructure and do not measure true Kafka event age unless supplemented by a separate timestamp source.
+
+### Responsible interim CV description
+
+**TradeLoop — Real-Time Trading & Settlement Simulator | C++17, FastAPI, Kafka/Redpanda, PostgreSQL, React/TypeScript**
+
+- Built a fictional trading simulator integrating a C++17 price-time matching engine, FastAPI risk/reservation gateway, React order terminal, PostgreSQL transactional settlement mode, and an at-least-once Kafka outbox with idempotent PostgreSQL projection.
+- Benchmarked the standalone C++ matcher on 100,000 seeded orders with **1.682 µs p99** and **4.91M orders/s** on a GitHub Actions runner; separately prototyped a bounded indexed FIFO matcher with zero intercepted new/new[] calls under a restricted 20,000-order workload.
+- Verified exact four-posting double-entry accounting, duplicate-event suppression, rollback under process kills, and deterministic reconstruction of balances, order states and ledger from committed events.
+- Added read-only primary-to-projection reconciliation, disposable failure drills and local Prometheus/Grafana dashboards for accounting consistency and event backlog.
+
+**Do not claim:** zero allocations for the default matching path, milliseconds p99 at sustained multi-bot Kafka settlement, recovery to a numeric RTO across real database partitions, secure hosted Render URL, independently audited production safety, or exactly-once Kafka transport.

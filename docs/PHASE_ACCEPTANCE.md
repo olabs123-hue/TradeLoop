@@ -48,3 +48,13 @@ The example Grafana JSON is at `monitoring/tradeloop-pg-reconciliation-dashboard
 - [Experimental price-indexed C++ matcher: 5/5 tests passed](https://github.com/olabs123-hue/TradeLoop/actions/runs/45859383584), including 20,000 indexed submissions, 5,000 indexed cancellations, 10,000 fills and zero intercepted new/new[] calls in the restricted workload (submit p99 0.050 µs, cancel p99 0.031 µs).
 - [Real broker restart, 4-bot projection benchmark and 3-client-kill matrix](https://github.com/olabs123-hue/TradeLoop/actions/runs/45859101005): broker restarted and reconciled, synthetic projection caught up, no partial ledger mutations after 3 SIGKILLs. The bot p99 from this run was ~7,998 ms: **do not** imply a stable low-latency SLO from a small variable CI test.
 - Optional Kafka committed-offset lag gauge is distinct from outbox backlog and measured event age. The exporter is local-only and not deployed.
+
+## Additional fault evidence — verified disposable integration
+
+[GitHub Actions run 45860389108](https://github.com/olabs123-hue/TradeLoop/actions/runs/45860389108) passed the extra controlled fault drills:
+
+- **Consumer crash:** Actual SIGKILL of the Kafka consumer after a PostgreSQL projected fill had committed but before Kafka offset acknowledgement; the identical consumer group redelivered the target fill and the idempotent projector skipped the second ledger write. Exactly four postings remained and the PostgreSQL primary/projection reconciliation passed. The post-kill verification interval was **5.980 s**, including group rebalance and checks. It is **not** production RTO.
+- **Database stop/restart:** Three intentionally stopped and restarted PostgreSQL container cycles, with preserved committed state hashes, balanced ledgers and deterministic replay. Stop-to-verified-restoration times were **0.931 s**, **0.878 s**, **0.876 s** in this one disposable CI runner. No in-progress PostgreSQL COMMIT was killed, and there was no automatic leader promotion.
+- **Other existing drills:** Primary client SIGKILL-before-commit rollback, single-broker outage/restart, separate guarded standby-promotion lab and event replay remain independently documented. These tests do not establish a full production failure matrix or a general recovery SLA.
+
+The extra scripts and exact limitations are in [CHAOS_MATRIX.md](CHAOS_MATRIX.md). All public-internet and real-money restrictions remain unchanged.
