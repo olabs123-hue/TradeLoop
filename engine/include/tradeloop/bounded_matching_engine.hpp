@@ -1,5 +1,6 @@
 #pragma once
-// Opt-in teaching prototype: bounded storage, O(capacity) price-time scans.
+// Opt-in teaching prototype: bounded storage and O(capacity) price-time scans.
+// Direct dense ID-to-slot index makes contains/cancel O(1).
 // Not connected to TradeLoop's API, journal, or authoritative settlement.
 #include "tradeloop/matching_engine.hpp"
 #include <algorithm>
@@ -15,7 +16,8 @@ public:
     // Allocate every slot and ID marker before any commands are processed.
     // IDs must be in [1, max_order_id]; max_resting must be positive.
     BoundedMatchingEngine(std::size_t max_resting, std::size_t max_order_id)
-        : slots_(max_resting), seen_(max_order_id + 1, 0) {
+        : slots_(max_resting), seen_(max_order_id + 1, 0),
+          slot_by_id_(max_order_id + 1, max_resting) {
         if (!max_resting || !max_order_id || max_order_id == std::numeric_limits<std::size_t>::max())
             throw std::invalid_argument("invalid bounded matching capacity");
     }
@@ -68,7 +70,10 @@ public:
             out.trades.push_back({next_trade_id_++, maker.id, order.id, maker.price, matched});
             remaining -= matched;
             maker.remaining -= matched;
-            if (!maker.remaining) maker.active = false;
+            if (!maker.remaining) {
+                slot_by_id_[static_cast<std::size_t>(maker.id)] = slots_.size();
+                maker.active = false;
+            }
         }
         out.filled = order.quantity - remaining;
         if (remaining && order.type == OrderType::Limit) {
@@ -77,25 +82,27 @@ public:
             // Preflight above guarantees a slot if the book initially was full.
             if (it == slots_.end()) throw std::logic_error("bounded slot invariant");
             *it = {true, order.id, order.side, order.price, remaining, next_arrival_++};
+            slot_by_id_[static_cast<std::size_t>(order.id)] =
+                static_cast<std::size_t>(it - slots_.begin());
             out.resting = remaining;
         } else {
             out.canceled = remaining;
         }
     }
 
+    // Direct ID-to-slot lookup replaces full-book scans for cancel/contains.
     bool cancel(OrderId id) noexcept {
-        for (auto& slot : slots_) {
-            if (slot.active && slot.id == id) {
-                slot.active = false;
-                return true;
-            }
-        }
-        return false;
+        if (!id || id >= slot_by_id_.size()) return false;
+        const auto position = slot_by_id_[static_cast<std::size_t>(id)];
+        if (position == slots_.size()) return false;
+        slots_[position].active = false;
+        slot_by_id_[static_cast<std::size_t>(id)] = slots_.size();
+        return true;
     }
 
     bool contains(OrderId id) const noexcept {
-        for (const auto& s : slots_) if (s.active && s.id == id) return true;
-        return false;
+        return id > 0 && id < slot_by_id_.size() &&
+               slot_by_id_[static_cast<std::size_t>(id)] != slots_.size();
     }
 
     std::size_t resting_order_count() const noexcept {
@@ -122,6 +129,8 @@ private:
     };
     std::vector<Slot> slots_;
     std::vector<unsigned char> seen_;
+    // Sentinel is slots_.size(); entries never refer to inactive/reused slots.
+    std::vector<std::size_t> slot_by_id_;
     std::uint64_t next_trade_id_{1};
     std::uint64_t next_arrival_{0};
 
