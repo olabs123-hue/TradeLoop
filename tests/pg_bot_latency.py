@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import statistics
 import threading
@@ -31,7 +32,7 @@ SCHEMA = "tradeloop_bot_projection"
 
 def percentile(samples, fraction):
     data = sorted(samples)
-    return data[max(0, int((len(data) - 1) * fraction))]
+    return data[max(0, math.ceil(len(data) * fraction) - 1)]
 
 
 def summarize_lags_ms(commit_times, observed_times, pairs):
