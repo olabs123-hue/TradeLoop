@@ -1,0 +1,11 @@
+services:
+  demo-pg:
+    build: {context: ., dockerfile: Dockerfile.demo}
+    command: ["uvicorn", "exchangeapp.api_postgres:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports: ["127.0.0.1:8011:8000"]
+    environment:
+      TRADELOOP_PRIMARY_DSN: postgresql://tradeloop:tradeloop@postgres:5432/tradeloop
+      TRADELOOP_MATCHER: /app/build/matching_session
+      TRADELOOP_DEMO_TOKEN: ${TRADELOOP_DEMO_TOKEN:-}
+    depends_on:
+      postgres: {condition: service_healthy}

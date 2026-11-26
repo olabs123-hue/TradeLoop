@@ -92,3 +92,14 @@ uvicorn exchangeapp.api:app --host 127.0.0.1 --port 8000
 REST calls to \`/api/*\` and \`/metrics\` require \`Authorization: Bearer <token>\`. WebSocket state updates require the \`tradeloop-auth.<token>\` subprotocol. Enter the key in the trading terminal's **DEMO ACCESS** panel; it is kept only in browser session storage. The default empty key retains the **loopback-only unauthenticated demo** for local CI, and is never safe for public deployment.
 
 **Security limitations:** A shared key gives any holder all demo accounts; it does not provide tenant isolation, strong user login, session expiration, key rotation, or a production-ready deployment. WebSocket subprotocol headers reveal the token to termination proxies unless TLS and access-log redaction are configured. Avoid using this for real account data. The key must be 24–128 URL-safe characters. Do not expose the demo publicly.
+
+## Experimental PostgreSQL-authoritative simulation (local only)
+
+Optional PostgreSQL storage of commands, reservations, fills, balanced ledger postings and event outbox in one transaction, using a transaction advisory lock and the C++ matcher. This is a slow, single-node educational simulation, **not a high-frequency or production exchange**.
+
+```bash
+docker compose -f compose.full.yml -f compose.pg_primary.yml up --build -d postgres demo-pg
+# http://127.0.0.1:8011
+```
+
+The original SQLite demonstration remains the default. The PostgreSQL-authoritative events outbox is not yet connected to the existing SQLite Kafka publisher; do not claim a full PostgreSQL-authoritative Kafka trading pipeline. No public deployment is approved.

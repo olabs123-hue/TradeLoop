@@ -30,9 +30,13 @@ class PlaceOrder(BaseModel):
     price: int = Field(gt=0)
     quantity: int = Field(gt=0)
 
-def create_app(db_path=None, matcher=None):
+def create_app(db_path=None, matcher=None, pg_dsn=None):
     app=FastAPI(title='TradeLoop — Fictional Trading Demo',version='0.5.0')
-    exchange=Exchange(db_path or os.getenv('TRADELOOP_DB','tradeloop-demo.sqlite3'),matcher)
+    if pg_dsn:
+        from .pg_core import PostgresExchange
+        exchange=PostgresExchange(pg_dsn,matcher)
+    else:
+        exchange=Exchange(db_path or os.getenv('TRADELOOP_DB','tradeloop-demo.sqlite3'),matcher)
     app.state.exchange=exchange
     demo_token=os.environ.get('TRADELOOP_DEMO_TOKEN','')
     if demo_token and not re.fullmatch(r'[A-Za-z0-9_-]{24,128}',demo_token):
@@ -55,7 +59,7 @@ def create_app(db_path=None, matcher=None):
         except TradingError as exc: raise HTTPException(status_code=exc.status,detail=str(exc)) from exc
 
     @app.get('/api/health')
-    def health(): return {'status':'ok','mode':'simulation-only','matching_engine':'C++17','settlement':'sqlite-demo','authenticated':bool(demo_token),'security_scope':'shared demo key; not per-account isolation'}
+    def health(): return {'status':'ok','mode':'simulation-only','matching_engine':'C++17','settlement':'postgres-simulation' if pg_dsn else 'sqlite-demo','authenticated':bool(demo_token),'security_scope':'shared demo key; not per-account isolation'}
     @app.post('/api/accounts',status_code=201)
     def account(x:AccountCreate): return invoke(exchange.seed,x.account,x.cash,x.inventory)
     @app.post('/api/orders',status_code=201)

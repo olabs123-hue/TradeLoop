@@ -30,6 +30,11 @@ jobs:
           KAFKA_BOOTSTRAP: 'localhost:9092'
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
         run: python -m pytest tests/test_kafka_postgres_live.py -q -s
+      - name: Test PostgreSQL authoritative simulation and replay
+        env:
+          TRADELOOP_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+        run: python -m pytest tests/test_postgres_primary.py -q -s
       - name: Container diagnostics on failure
         if: failure()
         run: |
