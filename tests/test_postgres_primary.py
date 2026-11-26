@@ -151,5 +151,11 @@ def test_postgres_authoritative_settlement_replay_and_concurrency():
         assert reconciliation['ok'], reconciliation
         assert reconciliation['missing_event_ids'] == 0
         assert reconciliation['invalid_ledger_fills'] == 0
+        # Independent event-only state rebuild, including fills arriving before
+        # their taker OrderPlaced event in the committed event sequence.
+        from exchangeapp.event_replay import rebuild
+        current=x.state()
+        reconstructed=rebuild(current['events'])
+        assert reconstructed['state_hash']==current['state_hash']
     finally:
         consumer.close()
