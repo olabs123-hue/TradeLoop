@@ -44,3 +44,11 @@ The real disposable 4- and 8-bot benchmark now additionally records a thread-saf
 Historical replay samples are **discarded when the pre-run reconciliation barrier completes**. Timing is scoped to the new fictional trading cohort and includes process scheduler noise. A separate per-cohort JSON artifact retains every round; terminal output prints each operation's p99 alongside end-to-end p99, so delayed runs can be investigated without choosing only favorable results.
 
 These are **per-operation duration distributions**, not a causal decomposition of end-to-end latency; they exclude time waiting in queues between operations and their p99 values are not additive. The change instruments existing behavior rather than optimizing publisher polling or weakening acknowledged-offset and ledger invariants. It does not establish a service-level objective.
+
+## CI connectivity finding: loopback address family
+
+The first live operation-level run [45881147437](https://github.com/olabs123-hue/TradeLoop/actions/runs/45881147437) passed ledger reconciliation but logged repeated Kafka client attempts to connect to `::1:9092`, which the loopback-bound Redpanda port rejected. Its **producer batch flush p99** reached approximately **1,959 ms** and **2,581 ms** in two slow 4-bot cohorts, while individual PostgreSQL projection apply and Kafka consumer offset commit p99 values stayed in the single-digit millisecond range.
+
+The local Docker Compose Redpanda **external** advertised listener has therefore been changed from `localhost:9092` to `127.0.0.1:9092`, and the disposable CI broker bootstrap setting uses the matching IPv4 address. The internal Docker listener `redpanda:9093` and the host `127.0.0.1` port binding are unchanged. This is a narrowly scoped local connectivity fix, not a change to Kafka durability or accounting consistency.
+
+**Do not claim it fixed p99 until the new IPv4 run completes.** The connection-refused logs support a suspected address-family source of intermittent reconnect delays, but do not prove it caused every slow flush; verify round-by-round publisher timings and Kafka error logs on the new run.
