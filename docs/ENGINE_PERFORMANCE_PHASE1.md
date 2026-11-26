@@ -36,3 +36,11 @@ The independent reference oracle in `tests/engine_tests.cpp` checks 10,000 seede
 4. Only after tests and repeated benchmarks pass, put measured p99, throughput and allocation claims on the CV.
 
 The engine-only benchmark does **not** include FastAPI, network hops, Kafka, PostgreSQL, ledger posts, session management or durability. This is fictional trading simulation code; no live/real-money deployment is approved.
+
+## Opt-in index-capacity experiment
+
+The engine now exposes `reserve_order_capacity(expected_orders)` to pre-size the ID lookup and seen-ID hash tables. Calling it **before** order admission may reduce hash-table growth allocations. It does not preallocate FIFO list nodes, price-level tree nodes or trade result buffers, so it does **not** establish a no-allocation matching path.
+
+The CI profiler now runs two identical seeded 100,000-order workloads, once with the default engine and once with `--reserve-orders`. Both create separate engines and run matching under their own process. Compare the JSON artifacts for p99, throughput, new calls and orders that made allocations. Standalone sequential CI runs are noisy and do **not** establish a reproducible speedup without repeated, paired measurement.
+
+The randomized reference-oracle test runs half its rounds with the capacity hint and half without, preserving the price-time matching results. The default engine behavior is unchanged and no reservation is imposed on API usage.
