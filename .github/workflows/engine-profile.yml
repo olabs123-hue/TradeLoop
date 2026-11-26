@@ -33,10 +33,11 @@ jobs:
         run: |
           mkdir -p artifacts
           ./build/engine_profile --orders 100000 --seed 4321 --output artifacts/engine-profile.json
+          ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --output artifacts/engine-profile-reserved.json
       - name: Upload reproducible measurements
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: engine-profile-${{ github.run_id }}
-          path: artifacts/engine-profile.json
+          path: artifacts/engine-profile*.json
           if-no-files-found: ignore
