@@ -37,6 +37,8 @@ def percentile(samples, fraction):
 def run(bots=4, trades_per_bot=8, timeout=120):
     if not DSN:
         raise RuntimeError("requires TRADELOOP_PG_DSN for disposable integration database")
+    if os.environ.get("TRADELOOP_DISPOSABLE_INTEGRATION") != "1":
+        raise RuntimeError("refusing destructive schema setup outside disposable CI")
     if not 1 <= bots <= 8 or not 1 <= trades_per_bot <= 20:
         raise ValueError("bots must be 1..8; trades per bot 1..20")
     # New schema is disposable, but isolation is explicit to avoid mixing snapshots.
