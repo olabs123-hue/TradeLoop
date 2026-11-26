@@ -28,3 +28,7 @@ This is an **educational simulated exchange**, not a production low-latency trad
 ## Independent invariant audit (subsequent milestone)
 
 `exchangeapp/invariants.py` provides a read-only audit of expected per-fill cash and asset postings, seed balances plus ledger deltas, open order reservations, command records and outbox IDs. Four deliberate-corruption regression tests were added. It is a local authoritative SQLite consistency check **not** an end-to-end delivery, broker outage, or production security guarantee.
+
+## Experimental PostgreSQL primary evidence
+
+`tests/test_postgres_primary.py` verifies PostgreSQL atomic command admission, reservations, fills, ledger balance, deterministic fresh-DB replay after rolled-back admissions, two actual precommit SIGKILL cases, and at-least-once publisher behavior with a live Redpanda topic. The PostgreSQL primary is opt-in and does not replace the default SQLite demo. This remains a single-node, global-advisory-lock simulator with an in-memory C++ subprocess replay per request, not a production HFT system.

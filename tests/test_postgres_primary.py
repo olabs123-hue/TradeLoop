@@ -44,3 +44,63 @@ def test_postgres_authoritative_settlement_replay_and_concurrency():
     assert x.replay_audit()['ok']
     seller=x.account('PrimarySeller')
     assert seller['inventory_locked']==16
+
+
+    # Actual abrupt PostgreSQL client process death before commit.
+    import subprocess
+    import sys
+    baseline=x.state()['state_hash']
+    for i in range(2):
+        child=subprocess.run([sys.executable,'-m','exchangeapp.pg_chaos_kill',
+                              x.dsn,MATCHER,f'killed{i}'],timeout=30)
+        assert child.returncode==-9,child.returncode
+        assert x.state()['state_hash']==baseline
+    assert x.replay_audit()['ok']
+
+    # PostgreSQL outbox ACK fencing: simulated failure never advances cursor.
+    from exchangeapp.pg_outbox import PgOutbox, TOPIC
+    outbox=PgOutbox(x.dsn)
+    initial=outbox.pending()
+    assert initial
+    class NeverAck:
+        def produce(self,*args,**kwargs): pass
+        def poll(self,*args): pass
+        def flush(self,*args): return 1
+    with pytest.raises(RuntimeError):
+        outbox.run_once(NeverAck())
+    assert outbox.cursor()==0
+    assert outbox.pending()==initial
+
+    # Real Redpanda broker; published primary events are ordered and replayable.
+    import time
+    import json
+    from confluent_kafka import Producer,Consumer
+    from confluent_kafka.admin import AdminClient,NewTopic
+    bootstrap=os.environ.get('KAFKA_BOOTSTRAP','localhost:9092')
+    admin=AdminClient({'bootstrap.servers':bootstrap})
+    future=admin.create_topics([NewTopic(TOPIC,num_partitions=1,replication_factor=1)],
+                               operation_timeout=15)
+    try: future[TOPIC].result(timeout=20)
+    except Exception as exc:
+        if 'TOPIC_ALREADY_EXISTS' not in str(exc): raise
+    publisher=Producer({'bootstrap.servers':bootstrap,'enable.idempotence':True,'acks':'all'})
+    count=outbox.run_once(publisher,max_events=1000)
+    assert count==len(initial)
+    assert outbox.pending()==[]
+    consumer=Consumer({'bootstrap.servers':bootstrap,'group.id':'tradeloop-pg-primary-test-'+str(time.time_ns()),
+                       'auto.offset.reset':'earliest','enable.auto.commit':False})
+    consumer.subscribe([TOPIC])
+    try:
+        received=[]
+        deadline=time.time()+45
+        while len(received)<count and time.time()<deadline:
+            msg=consumer.poll(1)
+            if msg is None:continue
+            assert not msg.error(),str(msg.error())
+            received.append(json.loads(msg.value()))
+            consumer.commit(message=msg,asynchronous=False)
+        assert len(received)==count
+        assert [x['event_id'] for x in received]==[x['stable_id'] for x in initial]
+        assert len(set(x['event_id'] for x in received))==count
+    finally:
+        consumer.close()

@@ -103,3 +103,7 @@ docker compose -f compose.full.yml -f compose.pg_primary.yml up --build -d postg
 ```
 
 The original SQLite demonstration remains the default. The PostgreSQL-authoritative events outbox is not yet connected to the existing SQLite Kafka publisher; do not claim a full PostgreSQL-authoritative Kafka trading pipeline. No public deployment is approved.
+
+### PostgreSQL-primary outbox and failure checks
+
+The experimental primary now has a separate `exchangeapp.pg_outbox` publisher to Kafka topic `tradeloop.pgprimary.v1`, with broker ACK-before-cursor advancement. A live broker test verifies event IDs and delivery. Two actual SIGKILL events of an order-processing process before the PostgreSQL commit verify transaction rollback; mock producer failures verify no cursor advancement. This does not establish multi-node high availability, power-loss durability, authenticated accounts, or guaranteed broker recovery time.
