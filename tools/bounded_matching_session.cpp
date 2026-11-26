@@ -1,5 +1,9 @@
 #include "tradeloop/indexed_bounded_matching_engine.hpp"
 #include <charconv>
+#include <algorithm>
+#include <chrono>
+#include <iomanip>
+#include <vector>
 #include <cstdlib>
 #include <new>
 #include <cstdint>
@@ -38,9 +42,10 @@ int main(int argc, char** argv) {
     std::size_t skip_output = 0;
     const bool interactive = argc == 2 && std::string_view(argv[1]) == "--interactive";
     const bool allocation_audit = argc == 2 && std::string_view(argv[1]) == "--allocation-audit";
-    if (argc != 1 && !interactive && !allocation_audit) {
+    const bool profile_matching = argc == 2 && std::string_view(argv[1]) == "--profile-matching";
+    if (argc != 1 && !interactive && !allocation_audit && !profile_matching) {
         if (argc != 3 || std::string_view(argv[1]) != "--skip-output") {
-            std::cerr << "usage: matching_session [--skip-output N | --interactive]\n";
+            std::cerr << "usage: bounded_matching_session [--skip-output N | --interactive | --allocation-audit | --profile-matching]\n";
             return 2;
         }
         const auto value = std::string_view(argv[2]);
@@ -56,19 +61,27 @@ int main(int argc, char** argv) {
     std::size_t submitted = 0;
     std::size_t cancel_commands = 0;
     std::size_t rejected = 0;
+    std::vector<double> submit_latencies_us;
+    if (profile_matching) submit_latencies_us.reserve(100000);
     while (std::cin >> op) {
         if (processed == std::numeric_limits<std::size_t>::max()) return 2;
         ++processed;
-        const bool emit = processed > skip_output && !allocation_audit;
+        const bool emit = processed > skip_output && !allocation_audit && !profile_matching;
         if (op == "N") {
             OrderId id; char side; Price price; Quantity qty;
             if (!(std::cin >> id >> side >> price >> qty)) return 2;
             if (side != 'B' && side != 'S') return 2;
             ++submitted;
-            if (allocation_audit) in_matching_call = true;
+            const auto begin = std::chrono::steady_clock::now();
+            if (allocation_audit || profile_matching) in_matching_call = true;
             engine.submit_into({id,side=='B'?Side::Buy:Side::Sell,
                                 OrderType::Limit,price,qty}, result);
             in_matching_call = false;
+            const auto end = std::chrono::steady_clock::now();
+            if (profile_matching) {
+                submit_latencies_us.push_back(
+                    std::chrono::duration<double, std::micro>(end-begin).count());
+            }
             if (result.status == OrderStatus::Rejected) ++rejected;
             if (!emit) continue;
             std::cout << "{\"accepted\":"
@@ -90,7 +103,7 @@ int main(int argc, char** argv) {
             OrderId id;
             if (!(std::cin >> id)) return 2;
             ++cancel_commands;
-            if (allocation_audit) in_matching_call = true;
+            if (allocation_audit || profile_matching) in_matching_call = true;
             const bool canceled=engine.cancel(id);
             in_matching_call = false;
             if (emit)
@@ -108,6 +121,23 @@ int main(int argc, char** argv) {
                   << " canceled=" << cancel_commands
                   << " rejected=" << rejected
                   << " intercepted_new_calls=" << matching_allocations << "\n";
+    }
+    if (profile_matching) {
+        if (submit_latencies_us.empty()) return 2;
+        double total_us = 0.0;
+        for (double sample : submit_latencies_us) total_us += sample;
+        std::sort(submit_latencies_us.begin(), submit_latencies_us.end());
+        const std::size_t rank = (submit_latencies_us.size()*99 + 99)/100 - 1;
+        const double p99 = submit_latencies_us.at(rank);
+        const double throughput = total_us > 0.0
+            ? static_cast<double>(submitted)*1000000.0/total_us : 0.0;
+        std::cerr << std::fixed << std::setprecision(3)
+                  << "MATCH_PROFILE submitted=" << submitted
+                  << " canceled=" << cancel_commands
+                  << " rejected=" << rejected
+                  << " intercepted_new_calls=" << matching_allocations
+                  << " submit_p99_us=" << p99
+                  << " submit_calls_per_sec=" << throughput << "\n";
     }
     return 0;
 }

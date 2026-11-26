@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'engine/**'
+      - 'tools/bounded_matching_session.cpp'
       - 'benchmarks/**'
       - 'tests/engine_tests.cpp'
       - 'CMakeLists.txt'
@@ -10,6 +11,7 @@ on:
   pull_request:
     paths:
       - 'engine/**'
+      - 'tools/bounded_matching_session.cpp'
       - 'benchmarks/**'
       - 'tests/engine_tests.cpp'
       - 'CMakeLists.txt'
@@ -42,10 +44,14 @@ jobs:
         run: ./build/bounded_mixed_profile
       - name: Verify indexed fixed-price FIFO matching and allocations
         run: ./build/indexed_mixed_profile
+      - name: Profile actual opt-in bounded command engine under same allocation/latency workload
+        run: python -m benchmarks.bounded_session_profile --binary build/bounded_matching_session --output artifacts/bounded-session-profile.json
       - name: Upload reproducible measurements
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: engine-profile-${{ github.run_id }}
-          path: artifacts/engine-profile*.json
+          path: |
+            artifacts/engine-profile*.json
+            artifacts/bounded-session-profile.json
           if-no-files-found: ignore
