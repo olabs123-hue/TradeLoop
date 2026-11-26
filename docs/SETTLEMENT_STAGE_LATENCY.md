@@ -28,3 +28,40 @@ Each short bot cohort now starts **only after** an independent PostgreSQL projec
 The baseline gate checks the same full account/fill/event/ledger reconciliation used at completion; if it cannot finish within the configured budget, the test fails rather than emitting misleading latency figures. Each report records `baseline_replay_seconds`, reconciliation attempt count and the number of matched preexisting event IDs. This **separates** historical replay from the current cohort, but does not remove CI scheduling noise, single-host bottlenecks, or establish sustained production latency.
 
 For an apples-to-apples performance comparison, run baseline-adjusted results across multiple workflow runs and retain every p99. Never present a single best cohort result as the system's SLA.
+
+## Operation-level timing inside the live Kafka/PG experiment
+
+The real disposable 4- and 8-bot benchmark now additionally records a thread-safe `stage_operation_timings_ms` object. For each named stage it reports **sample count, p50, nearest-rank p99 and observed maximum**, or `null` when no timed operation occurred:
+
+| Operation | What the clock surrounds |
+|---|---|
+| `outbox_pending_query` | PostgreSQL query and connection to find publisher cursor / pending events |
+| `outbox_cursor_ack` | PostgreSQL cursor update transaction after successful contiguous Kafka ACKs |
+| `producer_batch_flush` | Producer flush waiting for delivery callbacks of one publisher batch |
+| `projection_apply_event` | PostgreSQL projection application of one Kafka event, including commit |
+| `consumer_offset_commit` | Synchronous Kafka offset commit after PostgreSQL projection |
+
+Historical replay samples are **discarded when the pre-run reconciliation barrier completes**. Timing is scoped to the new fictional trading cohort and includes process scheduler noise. A separate per-cohort JSON artifact retains every round; terminal output prints each operation's p99 alongside end-to-end p99, so delayed runs can be investigated without choosing only favorable results.
+
+These are **per-operation duration distributions**, not a causal decomposition of end-to-end latency; they exclude time waiting in queues between operations and their p99 values are not additive. The change instruments existing behavior rather than optimizing publisher polling or weakening acknowledged-offset and ledger invariants. It does not establish a service-level objective.
+
+## CI connectivity finding: loopback address family
+
+The first live operation-level run [45881147437](https://github.com/olabs123-hue/TradeLoop/actions/runs/45881147437) passed ledger reconciliation but logged repeated Kafka client attempts to connect to `::1:9092`, which the loopback-bound Redpanda port rejected. Its **producer batch flush p99** reached approximately **1,959 ms** and **2,581 ms** in two slow 4-bot cohorts, while individual PostgreSQL projection apply and Kafka consumer offset commit p99 values stayed in the single-digit millisecond range.
+
+The local Docker Compose Redpanda **external** advertised listener has therefore been changed from `localhost:9092` to `127.0.0.1:9092`, and the disposable CI broker bootstrap setting uses the matching IPv4 address. The internal Docker listener `redpanda:9093` and the host `127.0.0.1` port binding are unchanged. This is a narrowly scoped local connectivity fix, not a change to Kafka durability or accounting consistency.
+
+**Do not claim it fixed p99 until the new IPv4 run completes.** The connection-refused logs support a suspected address-family source of intermittent reconnect delays, but do not prove it caused every slow flush; verify round-by-round publisher timings and Kafka error logs on the new run.
+
+## Measured IPv4-loopback follow-up — 26 November 2026
+
+[Six-cohort GitHub Actions run 45881421803](https://github.com/olabs123-hue/TradeLoop/actions/runs/45881421803) passed with the broker's external advertised address and CI bootstrap set to `127.0.0.1:9092`. **288 of 288 fictional fills reconciled**:
+
+| Cohort | Round 1 end-to-end p99 | Round 2 | Round 3 |
+|---|---:|---:|---:|
+| 4 bots × 8 trades each | 235.579 ms | 125.879 ms | 334.407 ms |
+| 8 bots × 8 trades each | 135.114 ms | 141.251 ms | 739.008 ms |
+
+Kafka `producer_batch_flush` p99 was **326.230, 2.732, 2.788 ms** for the three 4-bot cohorts and **3.102, 3.967, 3.205 ms** for the three 8-bot cohorts. PostgreSQL cursor acknowledgement, projection application and offset commits still had intermittent higher durations in the tens to hundreds of milliseconds. The CI run also passed [live PostgreSQL/Redpanda crash recovery and ledger validation 45881421724](https://github.com/olabs123-hue/TradeLoop/actions/runs/45881421724), [integrated React/API/C++ regressions 45881421701](https://github.com/olabs123-hue/TradeLoop/actions/runs/45881421701) and [local deployment security gate 45881421630](https://github.com/olabs123-hue/TradeLoop/actions/runs/45881421630).
+
+**Comparison limitation:** the previous localhost/IPv6-attempt run 45881147437 and the new IPv4 run are independent noisy CI executions; they differ in scheduling and background load. The latest results show smaller tail latencies in these synthetic workloads, but they do **not** prove a production SLO or isolate the address-family change as the only causal factor. Further repeated controlled comparisons are needed, especially around PostgreSQL cursor commit and projection locking.

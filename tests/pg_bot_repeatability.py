@@ -93,6 +93,10 @@ def execute(rounds: int = 3, trades_per_bot: int = 8) -> dict:
                 "bots": bots, "round": sequence + 1,
                 "fills": result["fills_observed"],
                 "p99_ms": result["p99_ms"],
+                "operation_p99_ms": {
+                    key: item["p99_ms"]
+                    for key, item in result["stage_operation_timings_ms"].items()
+                },
                 "reconciled": result["full_reconciliation_passed"],
             }), flush=True)
     summary = summarize(reports, rounds, trades_per_bot)

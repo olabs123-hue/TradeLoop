@@ -6,6 +6,7 @@ on:
       - 'tests/test_pg_bot_repeatability.py'
       - 'tests/pg_bot_latency.py'
       - 'tests/test_settlement_stage_latency.py'
+      - 'tests/test_settlement_operation_timing.py'
       - 'tests/test_settlement_baseline.py'
       - 'exchangeapp/pg_outbox.py'
       - '.github/workflows/settlement-repeatability.yml'
@@ -36,7 +37,7 @@ jobs:
       - name: Install broker/database Python dependencies
         run: python -m pip install -r exchangeapp/requirements.txt
       - name: Unit-test repeatability acceptance
-        run: python -m pytest tests/test_pg_bot_repeatability.py tests/test_pg_bot_timing.py tests/test_settlement_stage_latency.py tests/test_settlement_baseline.py -q
+        run: python -m pytest tests/test_pg_bot_repeatability.py tests/test_pg_bot_timing.py tests/test_settlement_stage_latency.py tests/test_settlement_baseline.py tests/test_settlement_operation_timing.py -q
       - name: Start disposable Redpanda and PostgreSQL
         run: |
           docker compose -f compose.full.yml up -d --wait redpanda postgres
@@ -54,7 +55,7 @@ jobs:
               try:
                   with psycopg.connect(os.environ['TRADELOOP_PG_DSN'], connect_timeout=3) as conn:
                       assert conn.execute('SELECT 1').fetchone()[0]==1
-                  AdminClient({'bootstrap.servers':'localhost:9092'}).list_topics(timeout=5)
+                  AdminClient({'bootstrap.servers':'127.0.0.1:9092'}).list_topics(timeout=5)
                   print('PASS disposable PostgreSQL and Kafka metadata ready')
                   break
               except Exception as exc:
@@ -67,7 +68,7 @@ jobs:
           python - <<'PY'
           from confluent_kafka.admin import AdminClient, NewTopic
           from exchangeapp.pg_outbox import TOPIC
-          broker=AdminClient({'bootstrap.servers':'localhost:9092'})
+          broker=AdminClient({'bootstrap.servers':'127.0.0.1:9092'})
           future=broker.create_topics([NewTopic(TOPIC,num_partitions=1,replication_factor=1)],operation_timeout=20)[TOPIC]
           try:
               future.result(timeout=25)
@@ -85,7 +86,7 @@ jobs:
         env:
           TRADELOOP_DISPOSABLE_INTEGRATION: '1'
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
-          KAFKA_BOOTSTRAP: 'localhost:9092'
+          KAFKA_BOOTSTRAP: '127.0.0.1:9092'
         run: |
           mkdir -p benchmark-results
           python -m tests.pg_bot_repeatability --rounds 3 --trades-per-bot 8 --output benchmark-results/pg-bot-repeatability.json

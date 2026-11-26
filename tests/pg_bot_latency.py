@@ -97,10 +97,78 @@ def summarize_delivery_stages_ms(commit_times, broker_ack_times, observed_times,
     }
 
 
+class StageMetrics:
+    """Thread-safe, bounded process-level timings for current cohort only."""
+
+    NAMES = (
+        "outbox_pending_query",
+        "outbox_cursor_ack",
+        "producer_batch_flush",
+        "projection_apply_event",
+        "consumer_offset_commit",
+    )
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._samples = {name: [] for name in self.NAMES}
+
+    def record(self, name, elapsed_ns):
+        if name not in self._samples or elapsed_ns < 0:
+            raise ValueError("invalid stage sample")
+        with self._lock:
+            self._samples[name].append(elapsed_ns / 1e6)
+
+    def reset(self):
+        # Called after historical replay has reconciled, before new bot trades.
+        with self._lock:
+            for samples in self._samples.values():
+                samples.clear()
+
+    def summary(self):
+        with self._lock:
+            snapshot = {name: list(values) for name, values in self._samples.items()}
+        return {
+            name: {
+                "operations": len(samples),
+                "p50_ms": round(statistics.median(samples), 3) if samples else None,
+                "p99_ms": round(percentile(samples, .99), 3) if samples else None,
+                "max_ms": round(max(samples), 3) if samples else None,
+            }
+            for name, samples in snapshot.items()
+        }
+
+
+class TimedOutbox(PgOutbox):
+    """Instrument PostgreSQL queries and cursor transactions, not event contents."""
+
+    def __init__(self, dsn, stages):
+        super().__init__(dsn)
+        self.stages = stages
+
+    def pending(self, limit=100):
+        started = time.perf_counter_ns()
+        try:
+            return super().pending(limit)
+        finally:
+            self.stages.record(
+                "outbox_pending_query", time.perf_counter_ns() - started
+            )
+
+    def ack(self, event_id):
+        started = time.perf_counter_ns()
+        try:
+            return super().ack(event_id)
+        finally:
+            self.stages.record(
+                "outbox_cursor_ack", time.perf_counter_ns() - started
+            )
+
+
 class ObservedProducer:
     """Record delivery ACK time while preserving the real producer callback."""
 
-    def __init__(self, producer, acknowledged_times, lock):
+    def __init__(self, producer, acknowledged_times, lock, stages=None):
+        self.stages = stages
         self.producer = producer
         self.acknowledged_times = acknowledged_times
         self.lock = lock
@@ -122,7 +190,14 @@ class ObservedProducer:
         return self.producer.poll(timeout)
 
     def flush(self, timeout):
-        return self.producer.flush(timeout)
+        started = time.perf_counter_ns()
+        try:
+            return self.producer.flush(timeout)
+        finally:
+            if self.stages is not None:
+                self.stages.record(
+                    "producer_batch_flush", time.perf_counter_ns() - started
+                )
 
 
 def wait_for_reconciled_baseline(check_fn, pending_fn, get_errors,
@@ -169,7 +244,8 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
         conn.execute("SET search_path TO tradeloop_bot_projection")
         install(conn)
     exchange = PostgresExchange(DSN, MATCHER)
-    outbox = PgOutbox(DSN)
+    stages_collector = StageMetrics()
+    outbox = TimedOutbox(DSN, stages_collector)
     pending_start = outbox.cursor()
     commit_times = {}
     observed_times = {}
@@ -180,7 +256,7 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
     lock = threading.Lock()
     producer = ObservedProducer(
         Producer({"bootstrap.servers": BOOTSTRAP, "enable.idempotence": True, "acks": "all"}),
-        broker_ack_times, lock,
+        broker_ack_times, lock, stages_collector,
     )
     consumer = Consumer({
         "bootstrap.servers": BOOTSTRAP,
@@ -212,11 +288,25 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
                     if msg.error():
                         raise RuntimeError(str(msg.error()))
                     event = json.loads(msg.value())
-                    applied = apply_event(conn, event)
+                    apply_started = time.perf_counter_ns()
+                    try:
+                        applied = apply_event(conn, event)
+                    finally:
+                        stages_collector.record(
+                            "projection_apply_event",
+                            time.perf_counter_ns() - apply_started,
+                        )
                     if applied and event["kind"] == "FillSettled":
                         with lock:
                             observed_times[event["event_id"]] = time.perf_counter_ns()
-                    consumer.commit(message=msg, asynchronous=False)
+                    commit_started = time.perf_counter_ns()
+                    try:
+                        consumer.commit(message=msg, asynchronous=False)
+                    finally:
+                        stages_collector.record(
+                            "consumer_offset_commit",
+                            time.perf_counter_ns() - commit_started,
+                        )
         except BaseException as exc:
             errors.append("projection: " + str(exc))
             stop.set()
@@ -256,6 +346,9 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
             lambda: list(errors),
             timeout=min(timeout, 90),
         )
+        # Only measure the active cohort; discard cold historical replay
+        # timings from the same publisher and projection worker threads.
+        stages_collector.reset()
         start = time.monotonic()
         with ThreadPoolExecutor(max_workers=bots) as pool:
             list(pool.map(bot, range(bots)))
@@ -297,6 +390,7 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
         "fills_observed": len(pairs),
         **timing,
         **stages,
+        "stage_operation_timings_ms": stages_collector.summary(),
         "clamped_negative_samples": 0,  # no timing samples are clamped
         "publisher_cursor_before": pending_start,
         **baseline,
