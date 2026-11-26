@@ -94,8 +94,25 @@ def verify_promoted():
     assert len(post["events"])>len(expected["events"])
     print("PASS: standby promoted, old ledger preserved, new trade settled and replay verified")
 
+def verify_logical_restore():
+    restored=os.environ.get("TRADELOOP_HA_RESTORE_DSN",
+        "postgresql://tradeloop:tradeloop@localhost:55432/tradeloop_restore_test")
+    original=snapshot(STANDBY)
+    assert snapshot(restored)==original, "logical backup did not preserve full trade state"
+    x=PostgresExchange(restored,MATCHER)
+    assert audit(x)["ok"]
+    assert x.replay_audit()["ok"]
+    # Confirm the restored database is writable and settlement remains correct.
+    result=x.place("HaBuyer","restored-trade","buy",103,1)
+    assert len(result["fills"])==1 and result["fills"][0]["price"]==100
+    assert audit(x)["ok"]
+    assert x.replay_audit()["ok"]
+    assert snapshot(STANDBY)==original, "source unexpectedly modified"
+    print("PASS: logical restore preserves ledger and supports a new trade")
+
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("phase",choices=["prepare","standby","verify-promoted"])
+    parser.add_argument("phase",choices=["prepare","standby","verify-promoted","verify-restore"])
     phase=parser.parse_args().phase
-    {"prepare":prepare,"standby":verify_standby,"verify-promoted":verify_promoted}[phase]()
+    {"prepare":prepare,"standby":verify_standby,
+     "verify-promoted":verify_promoted,"verify-restore":verify_logical_restore}[phase]()

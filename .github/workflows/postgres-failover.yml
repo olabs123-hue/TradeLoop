@@ -37,6 +37,13 @@ jobs:
           docker compose -f compose.pg-ha-lab.yml exec -T -u postgres pg-ha-standby pg_ctl promote -D /var/lib/postgresql/data -w
       - name: Reconnect using new primary and verify simulated trades
         run: python -m tests.postgres_standby_drill verify-promoted
+      - name: Create a consistent logical backup from promoted primary
+        run: |
+          docker compose -f compose.pg-ha-lab.yml exec -T -u postgres pg-ha-standby pg_dump -U tradeloop -Fc -f /tmp/tradeloop-recovery.dump tradeloop
+          docker compose -f compose.pg-ha-lab.yml exec -T -u postgres pg-ha-standby createdb -U tradeloop tradeloop_restore_test
+          docker compose -f compose.pg-ha-lab.yml exec -T -u postgres pg-ha-standby pg_restore -U tradeloop -d tradeloop_restore_test --no-owner --no-privileges /tmp/tradeloop-recovery.dump
+      - name: Verify logical restoration, invariants and new trading
+        run: python -m tests.postgres_standby_drill verify-restore
       - name: Diagnostics on failure
         if: failure()
         run: |
