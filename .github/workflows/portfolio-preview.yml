@@ -6,6 +6,7 @@ on:
       - 'tests/test_portfolio_preview.py'
       - 'tests/test_static_export.py'
       - 'tests/test_static_release_audit.py'
+      - 'tools/preview_browser_smoke.py'
       - '.github/workflows/portfolio-preview.yml'
   pull_request:
     paths:
@@ -67,4 +68,30 @@ jobs:
           name: tradeloop-static-preview
           path: dist/portfolio-preview/
           if-no-files-found: error
+          retention-days: 30
+  browser-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install offline preview and browser tools
+        run: |
+          python -m pip install fastapi==0.115.6 playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Export and audit synthetic static preview
+        run: |
+          python -m portfolio_preview.export_static --output dist/portfolio-preview
+          python -m portfolio_preview.release_audit --directory dist/portfolio-preview
+      - name: Render desktop/mobile and verify keyboard navigation
+        run: python -m tools.preview_browser_smoke --site dist/portfolio-preview --screenshots artifacts/preview-browser
+      - name: Upload desktop/mobile browser evidence (no deployment)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradeloop-preview-browser-evidence
+          path: artifacts/preview-browser/
+          if-no-files-found: ignore
           retention-days: 30
