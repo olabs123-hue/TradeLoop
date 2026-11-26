@@ -5,6 +5,8 @@ on:
       - 'tests/pg_bot_repeatability.py'
       - 'tests/test_pg_bot_repeatability.py'
       - 'tests/pg_bot_latency.py'
+      - 'exchangeapp/pg_core.py'
+      - 'tests/test_pg_market_lock_timing.py'
       - 'tests/test_settlement_stage_latency.py'
       - 'tests/test_settlement_operation_timing.py'
       - 'tests/test_settlement_baseline.py'
@@ -37,7 +39,7 @@ jobs:
       - name: Install broker/database Python dependencies
         run: python -m pip install -r exchangeapp/requirements.txt
       - name: Unit-test repeatability acceptance
-        run: python -m pytest tests/test_pg_bot_repeatability.py tests/test_pg_bot_timing.py tests/test_settlement_stage_latency.py tests/test_settlement_baseline.py tests/test_settlement_operation_timing.py -q
+        run: python -m pytest tests/test_pg_bot_repeatability.py tests/test_pg_bot_timing.py tests/test_settlement_stage_latency.py tests/test_settlement_baseline.py tests/test_settlement_operation_timing.py tests/test_pg_market_lock_timing.py -q
       - name: Start disposable Redpanda and PostgreSQL
         run: |
           docker compose -f compose.full.yml up -d --wait redpanda postgres
