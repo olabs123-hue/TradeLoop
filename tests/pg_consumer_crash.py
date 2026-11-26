@@ -40,6 +40,8 @@ def consume(group):
         "group.id": group,
         "auto.offset.reset": "earliest",
         "enable.auto.commit": False,
+        "session.timeout.ms": 6000,
+        "heartbeat.interval.ms": 2000,
     })
     c.subscribe([TOPIC])
     return c
