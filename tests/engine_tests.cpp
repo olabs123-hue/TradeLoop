@@ -101,6 +101,7 @@ void randomized_reference_comparison() {
     std::mt19937_64 rng(0x7ADEC0DE);
     for (int round = 0; round < 50; ++round) {
         MatchingEngine actual;
+        if (round % 2 == 0) actual.reserve_order_capacity(200);
         ReferenceBook reference;
         std::uint64_t next_id = 1;
         for (int step = 0; step < 200; ++step) {
