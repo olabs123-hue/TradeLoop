@@ -21,3 +21,9 @@ The timing metric includes intentional stop/start time and subsequent verificati
 These steps are appended to `.github/workflows/integration.yml` after the existing broker-restart, concurrent-bot and client-process SIGKILL tests. Raw JSON reports are uploaded as CI artifacts when the corresponding commands succeed.
 
 **Not proved:** no lost data after power failure, zero-downtime failover, production tenant isolation, network partitions, real brokerage custody, public deployment safety or consistent recovery time across hosts.
+
+## PostgreSQL server killed with an uncommitted fill
+
+`python -m tests.pg_midtx_server_kill` is an **additional disposable-only** experiment. It creates a fictional resting seller, then uses an instrumented test child to pause an authoritative `PostgresExchange.place` transaction *after* `settle` inserts the fill, ledger postings and outbox event but **before the surrounding transaction commits**. After the child prints a precommit marker, the parent sends Docker **SIGKILL to the PostgreSQL server container**. On restart, the independent transaction and all its writes must be absent; a retry with the identical request key must settle exactly one fill. Independent ledger invariants and deterministic command replay must still pass.
+
+The exported JSON measures kill-to-verified-preserved-state and reports strict scope. This is a real PostgreSQL process-level kill with one in-flight simulated write, but **not** a physical power-loss, fsync storage, WAL archive/PITR, distributed lock, network partition or multi-node automatic failover test. Never translate the timing to production RTO.
