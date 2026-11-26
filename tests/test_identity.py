@@ -1,0 +1,51 @@
+"""Local individual session enforcement and no cross-account API exposure."""
+import os
+from pathlib import Path
+from fastapi.testclient import TestClient
+import pytest
+from exchangeapp.api import create_app
+
+MATCHER=str(Path(__file__).resolve().parents[1]/'build'/'matching_session')
+
+def test_multiuser_session_and_account_authorization(tmp_path,monkeypatch):
+    monkeypatch.setenv('TRADELOOP_AUTH_DB',str(tmp_path/'users.sqlite3'))
+    monkeypatch.delenv('TRADELOOP_DEMO_TOKEN',raising=False)
+    app=create_app(str(tmp_path/'exchange.sqlite3'),MATCHER)
+    with TestClient(app) as c:
+        assert c.get('/api/state').status_code==401
+        assert c.post('/api/accounts',json={'account':'a','cash':10,'inventory':10}).status_code==403
+        assert c.get('/metrics').status_code==403
+        assert c.post('/api/auth/register',json={'username':'Alice','password':'CorrectHorseBattery123!'}).status_code==201
+        assert c.post('/api/auth/register',json={'username':'Bob','password':'AnotherStrongPassword123!'}).status_code==201
+        assert c.post('/api/auth/register',json={'username':'Alice','password':'CorrectHorseBattery123!'}).status_code==409
+        assert c.post('/api/auth/login',json={'username':'Alice','password':'wrong'}).status_code==401
+        a=c.post('/api/auth/login',json={'username':'Alice','password':'CorrectHorseBattery123!'}).json()
+        b=c.post('/api/auth/login',json={'username':'Bob','password':'AnotherStrongPassword123!'}).json()
+        assert a['account']!=b['account']
+        ha={'Authorization':'Bearer '+a['access_token']}
+        hb={'Authorization':'Bearer '+b['access_token']}
+        # Fund only through internal provisioning; no HTTP funding endpoint.
+        # This bypass is possible only in server-side test code.
+        with app.state.exchange.tx() as db:
+            db.execute('UPDATE accounts SET cash=1000,seed_cash=1000 WHERE id=?',(a['account'],))
+            db.execute('UPDATE accounts SET inventory=10,seed_inventory=10 WHERE id=?',(b['account'],))
+        assert c.post('/api/orders',json={'account':b['account'],'request_key':'attack','side':'sell','price':100,'quantity':1},headers=ha).status_code==403
+        assert c.post('/api/orders',json={'account':b['account'],'request_key':'sell','side':'sell','price':100,'quantity':2},headers=hb).status_code==201
+        assert c.post('/api/orders',json={'account':a['account'],'request_key':'buy','side':'buy','price':100,'quantity':1},headers=ha).status_code==201
+        sa=c.get('/api/state',headers=ha).json()
+        sb=c.get('/api/state',headers=hb).json()
+        assert len(sa['accounts'])==1 and sa['accounts'][0]['id']==a['account']
+        assert len(sb['accounts'])==1 and sb['accounts'][0]['id']==b['account']
+        assert all(o['account']==a['account'] for o in sa['orders'])
+        assert sa['events']==[] and sa['ledger']==[]
+        assert c.get('/api/replay-audit',headers=ha).status_code==403
+        assert c.post('/api/orders/1/cancel',params={'account':b['account']},headers=ha).status_code==403
+        assert c.post('/api/auth/logout',headers=ha).status_code==200
+        assert c.get('/api/state',headers=ha).status_code==401
+        assert c.get('/api/state',headers=hb).status_code==200
+
+def test_auth_is_opt_in(tmp_path,monkeypatch):
+    monkeypatch.delenv('TRADELOOP_AUTH_DB',raising=False)
+    with TestClient(create_app(str(tmp_path/'demo.sqlite3'),MATCHER)) as c:
+        assert c.get('/api/state').status_code==200
+        assert c.post('/api/auth/register',json={'username':'User','password':'longlongpassword'}).status_code==404

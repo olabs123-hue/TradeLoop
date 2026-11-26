@@ -4,7 +4,8 @@ import os
 import time
 import hmac
 import re
-from fastapi import FastAPI, HTTPException, WebSocket
+import secrets
+from fastapi import FastAPI, HTTPException, WebSocket, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from typing import Literal
@@ -23,6 +24,12 @@ class AccountCreate(BaseModel):
     account: str = Field(pattern=r'^[A-Za-z0-9]{1,32}$')
     cash: int = Field(ge=0,lt=2**54)
     inventory: int = Field(ge=0,lt=2**54)
+class RegisterUser(BaseModel):
+    username: str
+    password: str
+class LoginUser(BaseModel):
+    username: str
+    password: str
 class PlaceOrder(BaseModel):
     account: str
     request_key: str = Field(min_length=1,max_length=100)
@@ -38,6 +45,12 @@ def create_app(db_path=None, matcher=None, pg_dsn=None):
     else:
         exchange=Exchange(db_path or os.getenv('TRADELOOP_DB','tradeloop-demo.sqlite3'),matcher)
     app.state.exchange=exchange
+    auth_path=os.environ.get('TRADELOOP_AUTH_DB','')
+    identity=None
+    if auth_path:
+        from .identity import Identity
+        identity=Identity(auth_path)
+    app.state.identity=identity
     demo_token=os.environ.get('TRADELOOP_DEMO_TOKEN','')
     if demo_token and not re.fullmatch(r'[A-Za-z0-9_-]{24,128}',demo_token):
         raise RuntimeError('TRADELOOP_DEMO_TOKEN must be 24-128 URL-safe characters')
@@ -50,6 +63,20 @@ def create_app(db_path=None, matcher=None, pg_dsn=None):
             if not hmac.compare_digest(candidate,'Bearer '+demo_token):
                 return JSONResponse({'detail':'Demo access key required'},status_code=401,
                                     headers={'Cache-Control':'no-store'})
+        if identity and (request.url.path.startswith('/api/') or request.url.path=='/metrics'):
+            if request.url.path not in ('/api/auth/register','/api/auth/login','/api/health'):
+                if request.url.path=='/metrics' or request.url.path in (
+                        '/api/accounts','/api/replay-audit','/api/invariant-audit',
+                        '/api/demo/chaos-audit'):
+                    return JSONResponse({'detail':'Disabled in multi-user mode'},status_code=403)
+                from .identity import AuthError
+                bearer=request.headers.get('authorization','')
+                token=bearer[7:] if bearer.startswith('Bearer ') else ''
+                try:
+                    request.state.identity=identity.resolve(token)
+                    request.state.token=token
+                except AuthError:
+                    return JSONResponse({'detail':'Session required'},status_code=401)
         response=await call_next(request)
         if request.url.path.startswith('/api/'):
             response.headers['Cache-Control']='no-store'
@@ -58,12 +85,39 @@ def create_app(db_path=None, matcher=None, pg_dsn=None):
         try: return fn(*args)
         except TradingError as exc: raise HTTPException(status_code=exc.status,detail=str(exc)) from exc
 
+    @app.post('/api/auth/register',status_code=201)
+    def register_user(body:RegisterUser):
+        if not identity:raise HTTPException(status_code=404,detail='Multi-user mode disabled')
+        from .identity import AuthError
+        try: return identity.register(body.username,body.password,exchange)
+        except AuthError as exc: raise HTTPException(status_code=exc.status,detail=str(exc)) from exc
+
+    @app.post('/api/auth/login')
+    def login_user(body:LoginUser):
+        if not identity:raise HTTPException(status_code=404,detail='Multi-user mode disabled')
+        from .identity import AuthError
+        try:return identity.login(body.username,body.password)
+        except AuthError as exc:raise HTTPException(status_code=exc.status,detail=str(exc)) from exc
+
+    @app.post('/api/auth/logout')
+    def logout_user(request:Request):
+        if not identity:raise HTTPException(status_code=404)
+        identity.logout(request.state.token)
+        return {'ok':True}
+
+    @app.get('/api/auth/me')
+    def current_user(request:Request):
+        if not identity:raise HTTPException(status_code=404)
+        return request.state.identity
+
     @app.get('/api/health')
-    def health(): return {'status':'ok','mode':'simulation-only','matching_engine':'C++17','settlement':'postgres-simulation' if pg_dsn else 'sqlite-demo','authenticated':bool(demo_token),'security_scope':'shared demo key; not per-account isolation'}
+    def health(): return {'status':'ok','mode':'simulation-only','matching_engine':'C++17','settlement':'postgres-simulation' if pg_dsn else 'sqlite-demo','authenticated':bool(demo_token or identity),'security_scope':'opt-in identity with account isolation' if identity else 'shared demo key; not per-account isolation'}
     @app.post('/api/accounts',status_code=201)
     def account(x:AccountCreate): return invoke(exchange.seed,x.account,x.cash,x.inventory)
     @app.post('/api/orders',status_code=201)
-    def order(x:PlaceOrder):
+    def order(x:PlaceOrder,request:Request):
+        if identity and x.account!=request.state.identity['account']:
+            raise HTTPException(status_code=403,detail='Wrong account owner')
         started=time.perf_counter()
         try:
             result=invoke(exchange.place,x.account,x.request_key,x.side,x.price,x.quantity)
@@ -76,7 +130,10 @@ def create_app(db_path=None, matcher=None, pg_dsn=None):
         finally:
             ORDER_LATENCY.observe(time.perf_counter()-started)
     @app.post('/api/orders/{order_id}/cancel')
-    def cancel(order_id:int, account:str): return invoke(exchange.cancel,account,order_id)
+    def cancel(order_id:int, account:str,request:Request):
+        if identity and account!=request.state.identity['account']:
+            raise HTTPException(status_code=403,detail='Wrong account owner')
+        return invoke(exchange.cancel,account,order_id)
     @app.post('/api/demo/chaos-audit')
     def chaos_audit():
         from .chaos_audit import run_isolated
@@ -95,9 +152,54 @@ def create_app(db_path=None, matcher=None, pg_dsn=None):
         OUTBOX_EVENTS.set(len(snapshot['events']))
         return Response(generate_latest(),media_type=CONTENT_TYPE_LATEST)
     @app.get('/api/state')
-    def state(): return invoke(exchange.state)
+    def state(request:Request):
+        snapshot=invoke(exchange.state)
+        if not identity:return snapshot
+        account=request.state.identity['account']
+        snapshot['accounts']=[a for a in snapshot['accounts'] if a['id']==account]
+        snapshot['orders']=[o for o in snapshot['orders'] if o['account']==account]
+        snapshot['fills']=[dict(f,buyer=f['buyer'] if f['buyer']==account else 'external',
+                                seller=f['seller'] if f['seller']==account else 'external')
+                           for f in snapshot['fills'] if f['buyer']==account or f['seller']==account]
+        snapshot['ledger']=[]
+        snapshot['events']=[]
+        # Do not expose global canonical state hashes to per-account users.
+        snapshot['state_hash']=''
+        return snapshot
     @app.websocket('/ws/state')
     async def websocket(ws:WebSocket):
+        if identity:
+            # WebSocket bearer token supplied using a *separate* subprotocol.
+            # WebSocket access is rejected before the upgrade on invalid token.
+            from .identity import AuthError
+            headers=[x.strip() for x in ws.headers.get('sec-websocket-protocol','').split(',')]
+            candidates=[x[len('tradeloop-user.'): ] for x in headers if x.startswith('tradeloop-user.')]
+            try: user=identity.resolve(candidates[0] if candidates else '')
+            except AuthError:
+                await ws.close(code=1008)
+                return
+            await ws.accept(subprotocol='tradeloop')
+            previous=None
+            try:
+                while True:
+                    snapshot=exchange.state()
+                    owner=user['account']
+                    # Strictly suppress all other accounts, orders and raw events.
+                    safe={'accounts':[a for a in snapshot['accounts'] if a['id']==owner],
+                          'orders':[o for o in snapshot['orders'] if o['account']==owner],
+                          'fills':[dict(f,buyer=f['buyer'] if f['buyer']==owner else 'external',
+                                        seller=f['seller'] if f['seller']==owner else 'external')
+                                   for f in snapshot['fills'] if f['buyer']==owner or f['seller']==owner],
+                          'events':[], 'ledger':[], 'state_hash':'',
+                          'reference_mark':snapshot['reference_mark']}
+                    serialized=str(safe)
+                    if serialized!=previous:
+                        await ws.send_json(safe)
+                        previous=serialized
+                    await asyncio.sleep(.35)
+            except Exception:
+                await ws.close()
+            return
         if demo_token:
             protocols=[x.strip() for x in ws.headers.get('sec-websocket-protocol','').split(',')]
             expected='tradeloop-auth.'+demo_token
