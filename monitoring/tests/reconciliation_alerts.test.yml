@@ -1,0 +1,67 @@
+rule_files:
+  - monitoring/tradeloop-local-alerts.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'up{job="tradeloop-pg-reconciliation"}'
+        values: '0+0x10'
+      - series: 'tradeloop_pg_reconcile_ok'
+        values: '0+0x10'
+      - series: 'tradeloop_pg_reconcile_pending_publisher_events'
+        values: '3+0x10'
+      - series: 'tradeloop_kafka_projection_offset_lag'
+        values: '120+0x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: TradeLoopReconciliationScrapeDown
+        exp_alerts:
+          - exp_labels:
+              job: tradeloop-pg-reconciliation
+              severity: warning
+            exp_annotations:
+              summary: Local TradeLoop PG reconciliation scrape unavailable
+      - eval_time: 6m
+        alertname: TradeLoopReconciliationMismatch
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: Simulated PG primary/projection accounting mismatch
+      - eval_time: 6m
+        alertname: TradeLoopPublisherBacklog
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: PostgreSQL outbox has unacknowledged events
+      - eval_time: 6m
+        alertname: TradeLoopKafkaProjectionLag
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Projection consumer committed-offset lag exceeded lab threshold
+  - interval: 1m
+    input_series:
+      - series: 'up{job="tradeloop-pg-reconciliation"}'
+        values: '1+0x10'
+      - series: 'tradeloop_pg_reconcile_ok'
+        values: '1+0x10'
+      - series: 'tradeloop_pg_reconcile_pending_publisher_events'
+        values: '0+0x10'
+      - series: 'tradeloop_kafka_projection_offset_lag'
+        values: '0+0x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: TradeLoopReconciliationScrapeDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: TradeLoopReconciliationMismatch
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: TradeLoopPublisherBacklog
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: TradeLoopKafkaProjectionLag
+        exp_alerts: []
