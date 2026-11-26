@@ -1,0 +1,46 @@
+name: Paired fenced SQLite regression
+on:
+  push:
+    paths:
+      - 'exchangeapp/**'
+      - 'tools/matching_session.cpp'
+      - 'tools/benchmark_fenced_regression.py'
+      - 'tests/test_fenced_sqlite.py'
+      - '.github/workflows/fenced-paired.yml'
+  pull_request:
+    paths:
+      - 'exchangeapp/**'
+      - 'tools/matching_session.cpp'
+      - 'tools/benchmark_fenced_regression.py'
+      - 'tests/test_fenced_sqlite.py'
+      - '.github/workflows/fenced-paired.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired-sqlite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build C++ matching session
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+      - name: Install local exchange requirements
+        run: python -m pip install -r exchangeapp/requirements.txt
+      - name: Verify fenced matcher regression tests
+        run: python -m pytest tests/test_fenced_sqlite.py -q
+      - name: Run paired ledger and performance comparison
+        run: |
+          python -m tools.benchmark_fenced_regression --trades 40 --repeats 3 --output artifacts/fenced-paired.json
+      - name: Upload measured JSON even on benchmark failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fenced-paired-${{ github.run_id }}
+          path: artifacts/fenced-paired.json
+          if-no-files-found: ignore
