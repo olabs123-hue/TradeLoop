@@ -303,7 +303,7 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
                     try:
                         consumer.commit(message=msg, asynchronous=False)
                     finally:
-                        stages.record(
+                        stages_collector.record(
                             "consumer_offset_commit",
                             time.perf_counter_ns() - commit_started,
                         )
