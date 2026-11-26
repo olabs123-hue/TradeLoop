@@ -38,3 +38,7 @@ This is an **educational simulated exchange**, not a production low-latency trad
 Individual-user sessions, scrypt password verification, account-owned order submission/cancellation, restricted REST and WebSocket disclosure, and login throttling are tested in `tests/test_identity.py`. The local UI can register and sign in; these are **demo-level controls**, not audited production access controls.
 
 `tests/broker_restart_recovery.py` runs in real Redpanda/PostgreSQL CI. It stops Redpanda, verifies failed publisher delivery cannot advance the cursor or change the primary ledger, restarts the broker, then reconstructs a clean projection and compares account balances. **Do not** claim multi-node failover or recovery-time SLOs.
+
+## Isolated Kafka quorum-leader failover
+
+A distinct three-broker Redpanda CI workflow [45843091351](https://github.com/olabs123-hue/TradeLoop/actions/runs/45843091351) verified RF=3, ISR=3 before failure, stopped the elected leader, published 15 events after new leader election, and consumed all 30 original+post-failover IDs. This is **broker-level** failover evidence, not multi-node PostgreSQL, full TradeLoop service HA, or an RTO guarantee.

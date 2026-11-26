@@ -1,3 +1,5 @@
+> **New test:** [three-broker Kafka failover](.github/workflows/quorum.yml) independently verifies leader election and 30/30 acknowledged events after killing one broker. PostgreSQL service/database HA and secure public deployment remain outstanding.
+
 
 > **Engineering status:** See [release-readiness audit](docs/RELEASE_READINESS.md) for tested components, PostgreSQL-primary setup, architecture and remaining public-deployment blockers.
 

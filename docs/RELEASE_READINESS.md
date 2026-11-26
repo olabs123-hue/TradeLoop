@@ -83,3 +83,11 @@ This repository is a **portfolio-grade local engineering demo**, not a productio
 **Portfolio demonstration: APPROVED for local, fictional-money evaluation only.**
 
 **Public internet deployment: NOT APPROVED.** Before reconsidering, provision independently audited per-account authorization, strong TLS/session management, secrets rotation, restricted admin functions, rate limits and abuse monitoring; add automated backups and restore drills, multi-node broker/DB failover and documented recovery objectives. A successful GitHub Actions run does not constitute a penetration test or approval for real-money use.
+
+## Three-broker Kafka leader failover — verified disposable CI drill
+
+An isolated `compose.kafka-quorum.yml` cluster creates three Redpanda brokers. `tests/quorum_failover.py` creates a single-partition topic with replication factor **3** and minimum in-sync replicas **2**, publishes 15 acknowledged events, detects and stops the actual partition leader, waits for a different elected leader, then publishes 15 more acknowledged events and consumes all **30 unique** event IDs.
+
+GitHub Actions run [45843091351](https://github.com/olabs123-hue/TradeLoop/actions/runs/45843091351) passed. The log identified `redpanda-1` as the stopped leader. This establishes one-broker-failure Kafka quorum behavior **only in an isolated local three-node CI environment**. It does not make the live TradeLoop PostgreSQL deployment highly available. No database failover, multi-AZ reliability, partition testing, measurable recovery SLO, rolling upgrades or secure Internet deployment was verified.
+
+To reproduce on a disposable machine: `docker compose -f compose.kafka-quorum.yml up -d`, `python -m tests.quorum_failover prepare`, stop the printed `STOP_SERVICE` using Docker Compose, then `python -m tests.quorum_failover verify`. Tear down with `docker compose -f compose.kafka-quorum.yml down -v` (deletes lab volumes). Do not run against real data.
