@@ -31,7 +31,7 @@ jobs:
       - name: Run bridge and gateway regression tests
         run: |
           python -m unittest discover -s tests -p 'test_*.py' -v
-          python -m pytest tests/test_gateway.py tests/test_platform.py tests/test_outbox.py tests/test_invariants.py tests/test_demo_security.py tests/test_identity.py tests/test_deployment_gate.py tests/test_matcher_tail.py tests/test_matcher_mirror.py tests/test_fenced_sqlite.py tests/test_pg_metrics.py tests/test_event_replay.py tests/test_kafka_lag.py tests/test_pg_bot_timing.py tests/test_pg_outbox_batch.py tests/test_settlement_stage_latency.py tests/test_recovery_timing_matrix.py tests/test_optin_bounded_session.py -q
+          python -m pytest tests/test_gateway.py tests/test_platform.py tests/test_outbox.py tests/test_invariants.py tests/test_demo_security.py tests/test_identity.py tests/test_deployment_gate.py tests/test_matcher_tail.py tests/test_matcher_mirror.py tests/test_fenced_sqlite.py tests/test_pg_metrics.py tests/test_event_replay.py tests/test_kafka_lag.py tests/test_pg_bot_timing.py tests/test_pg_outbox_batch.py tests/test_settlement_stage_latency.py tests/test_settlement_baseline.py tests/test_recovery_timing_matrix.py tests/test_optin_bounded_session.py -q
       - name: Build React + TypeScript terminal
         working-directory: frontend
         run: |
