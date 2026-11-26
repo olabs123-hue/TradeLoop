@@ -1,0 +1,38 @@
+name: TradeLoop static portfolio preview security tests
+on:
+  push:
+    paths:
+      - 'portfolio_preview/**'
+      - 'tests/test_portfolio_preview.py'
+      - '.github/workflows/portfolio-preview.yml'
+  pull_request:
+    paths:
+      - 'portfolio_preview/**'
+      - 'tests/test_portfolio_preview.py'
+      - '.github/workflows/portfolio-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview-readonly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install minimal web preview test dependencies
+        run: python -m pip install fastapi==0.115.6 httpx==0.28.1 pytest==8.3.4
+      - name: Check static snapshot and deny trading routes
+        run: python -m pytest tests/test_portfolio_preview.py -q
+      - name: Ensure no imports of trading gateway or database modules
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          code = Path('portfolio_preview/app.py').read_text()
+          forbidden = ('from exchangeapp', 'import exchangeapp', 'psycopg', 'sqlite3', 'WebSocket', 'Kafka', 'subprocess', 'TRADELOOP_PUBLIC_DEPLOYMENT')
+          for token in forbidden:
+              assert token not in code, f'forbidden runtime integration in static preview: {token}'
+          print('PASS standalone static preview has no trading/database imports')
+          PY
