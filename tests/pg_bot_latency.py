@@ -338,9 +338,10 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot", use_pool=False,
         account_seller = bot_prefix + "Seller" + str(bot_id)
         exchange.seed(account_buyer, trades_per_bot * 200, 0)
         exchange.seed(account_seller, 0, trades_per_bot)
+        bot_start = time.monotonic()
         for j in range(trades_per_bot):
             if pace_ms:
-                target = trade_clock_start + j * pace_ms / 1000.0
+                target = bot_start + j * pace_ms / 1000.0
                 delay = target - time.monotonic()
                 if delay > 0:
                     time.sleep(delay)
