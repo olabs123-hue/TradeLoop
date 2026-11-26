@@ -123,3 +123,15 @@ def test_real_process_sigkill_before_commit_no_imbalanced_ledger(tmp_path):
     good=x.place('buyer','chaos0','buy',102,2)
     assert len(good['fills'])==1
     assert x.replay_audit()['ok']
+
+
+def test_isolated_chaos_api_and_original_state_unchanged(tmp_path):
+    app=create_app(str(tmp_path/'actual.sqlite3'),MATCHER)
+    with TestClient(app) as client:
+        before=client.get('/api/state').json()['state_hash']
+        result=client.post('/api/demo/chaos-audit')
+        assert result.status_code==200,result.text
+        assert result.json()['faults_injected']==3
+        assert result.json()['all_precommit_rollbacks_clean']
+        assert result.json()['replay_hash_equal']
+        assert client.get('/api/state').json()['state_hash']==before

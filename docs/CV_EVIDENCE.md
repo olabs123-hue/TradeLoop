@@ -9,7 +9,7 @@ This is an **educational simulated exchange**, not a production low-latency trad
 | C++ matching behavior | `tests/engine_tests.cpp`, independent reference oracle, 10,000 seeded randomized operations | The matcher is single-process, uses standard-library allocations, and is not a production matching engine |
 | Journal/deterministic replay | `tests/journal_tests.cpp`; `tests/test_platform.py` | In-memory matcher commands + local durable journal; integration replay rebuilds a new SQLite DB from committed commands |
 | Balanced settlement | `tests/test_platform.py` | Every simulated fill writes 2 cash and 2 asset ledger rows, total zero per asset/fill |
-| Fault recovery | `test_real_process_sigkill_before_commit_no_imbalanced_ledger` | 3 real SIGKILLs before SQLite commit, no partial ledger or account changes after process death; not disk power-loss testing |
+| Fault recovery | `test_real_process_sigkill_before_commit_no_imbalanced_ledger` | 3 real SIGKILLs before SQLite commit, no partial ledger or account changes after process death; an isolated API sandbox also runs 3 SIGKILLs without touching live demo accounts; not disk power-loss testing |
 | 40 local demo trades | `python -m tools.load_test --trades 40` | One local run about 102–103 **trades/s**, including repeated C++ process startup and SQLite; not sustained cross-machine performance |
 | Event outbox delivery | `tests/test_outbox.py` | Local mock-producer ACK failures, cursor unchanged; stable event IDs |
 | Kafka → PostgreSQL replica | `tests/test_kafka_postgres_live.py` / `.github/workflows/integration.yml` | Actual broker+DB CI runs and duplicate replay; PostgreSQL is a secondary projection, not authoritative settlement |

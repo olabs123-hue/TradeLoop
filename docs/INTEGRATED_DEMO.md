@@ -53,3 +53,7 @@ python -m unittest discover -s tests -p 'test_*.py' -v
 ## Release checklist for an actual deploy
 
 Authentication, secrets and tenant isolation; Postgres+Kafka integration; persistent Kafka cursors, transactional outbox publisher, consumer idempotency and replay hashes; transactional consistency between reservation and matching admission; real chaos testing; network throttling; financial reconciliation; per-symbol partitioning; multi-process locks; security hardening. **Do not deploy this version publicly.**
+
+## Demo chaos control
+
+The React dashboard includes **Test isolated SIGKILL recovery**, which creates a temporary **separate** SQLite database, kills a child order-processing process three times just before commit, verifies no partial fills or ledger postings survived, then retries and compares replay hashes. The active demo database is not modified by this button. This is **not** a live Kafka, PostgreSQL, or matching-engine outage drill.

@@ -42,6 +42,8 @@ jobs:
           assert len(state['ledger'])==4 and len(state['fills'])==1
           assert json.loads(get('/api/replay-audit'))['ok']
           assert 'tradeloop_demo_fills_settled_total' in get('/metrics')
+          chaos=post('/api/demo/chaos-audit',{})
+          assert chaos['faults_injected']==3 and chaos['all_precommit_rollbacks_clean']
           print('PASS: containerized React + API + C++ matching + balanced ledger + deterministic replay')
           PY
       - name: Show container logs on failure

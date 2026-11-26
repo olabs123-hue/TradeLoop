@@ -55,6 +55,10 @@ def create_app(db_path=None, matcher=None):
             ORDER_LATENCY.observe(time.perf_counter()-started)
     @app.post('/api/orders/{order_id}/cancel')
     def cancel(order_id:int, account:str): return invoke(exchange.cancel,account,order_id)
+    @app.post('/api/demo/chaos-audit')
+    def chaos_audit():
+        from .chaos_audit import run_isolated
+        return run_isolated(exchange.binary,3)
     @app.get('/api/replay-audit')
     def replay_audit(): return invoke(exchange.replay_audit)
     @app.get('/metrics')

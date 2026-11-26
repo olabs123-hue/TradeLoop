@@ -4,7 +4,7 @@
 
 **Current status:** Local integrated demonstration and independently tested components; **NOT a production trading exchange**.
 
-This repository combines a C++17 price-time-priority matching engine, POSIX durable journal/replay experiments, a Kafka event export bridge, a local FastAPI risk prototype, and an **integrated simulation** using SQLite atomic settlement and a React/TypeScript trading terminal. An optional Kafka-to-PostgreSQL mirror projects committed fills into a deduplicated PostgreSQL ledger.
+This repository combines a C++17 price-time-priority matching engine, POSIX durable journal/replay experiments, a Kafka event export bridge, a local FastAPI risk prototype, and an **integrated simulation** using SQLite atomic settlement and a React/TypeScript trading terminal with isolated SIGKILL chaos demonstration. An optional Kafka-to-PostgreSQL mirror projects committed fills into a deduplicated PostgreSQL ledger.
 
 ## Integrated demo
 
@@ -72,3 +72,5 @@ docker compose -f compose.full.yml up --build -d
 Do not publish a running instance while it is unauthenticated. This is a learning/demo system, not an exchange, custody service or secure production application.
 
 [CV evidence and supported claims](docs/CV_EVIDENCE.md) — measurements, their scope and what is not justified yet.
+
+The terminal includes a sandboxed **Test isolated SIGKILL recovery** control that runs actual child-process kills in a temporary database. It never modifies the main demo accounts and does not emulate Kafka/Postgres outages.
