@@ -6,6 +6,11 @@
 
 namespace tradeloop {
 
+void MatchingEngine::reserve_order_capacity(std::size_t expected_orders) {
+    index_.reserve(expected_orders);
+    seen_ids_.reserve(expected_orders);
+}
+
 void MatchingEngine::add_resting(const NewOrder& order, Quantity remainder) {
     if (order.side == Side::Buy) {
         auto& queue = bids_[order.price];
