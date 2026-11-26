@@ -125,6 +125,34 @@ class ObservedProducer:
         return self.producer.flush(timeout)
 
 
+def wait_for_reconciled_baseline(check_fn, pending_fn, get_errors,
+                                 timeout=90, poll_seconds=.05):
+    """Catch up old topic history BEFORE starting any timed bot trades.
+
+    A fresh projection must replay all previously committed primary events.
+    Without this barrier, later benchmark cohorts measure cold historical
+    replay backlog instead of isolated settlement latency.
+    """
+    started = time.monotonic()
+    attempts = 0
+    while time.monotonic() - started < timeout:
+        errors = get_errors()
+        if errors:
+            raise RuntimeError("baseline catch-up failed: " + "; ".join(errors))
+        attempts += 1
+        report = check_fn()
+        if report["ok"] and not pending_fn():
+            return {
+                "baseline_replay_seconds": round(time.monotonic() - started, 3),
+                "baseline_reconciliation_attempts": attempts,
+                "baseline_reconciliation_passed": True,
+                "baseline_primary_events": report["primary_events"],
+                "baseline_projected_events": report["processed_events"],
+            }
+        time.sleep(poll_seconds)
+    raise TimeoutError("projection did not reconcile preexisting events before bot start")
+
+
 def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
     if not DSN:
         raise RuntimeError("requires TRADELOOP_PG_DSN for disposable integration database")
@@ -219,6 +247,16 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
     project_thread.start()
     publish_thread.start()
     try:
+        # The producer/consumer may have to replay events from earlier CI
+        # cohorts because the consumer starts at the beginning of the topic.
+        # Exclude that cold-start backlog from the timed current cohort.
+        baseline = wait_for_reconciled_baseline(
+            lambda: check(DSN, SCHEMA),
+            lambda: bool(outbox.pending(1)),
+            lambda: list(errors),
+            timeout=min(timeout, 90),
+        )
+        start = time.monotonic()
         with ThreadPoolExecutor(max_workers=bots) as pool:
             list(pool.map(bot, range(bots)))
         expected = bots * trades_per_bot
@@ -261,8 +299,9 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot"):
         **stages,
         "clamped_negative_samples": 0,  # no timing samples are clamped
         "publisher_cursor_before": pending_start,
+        **baseline,
         "full_reconciliation_passed": True,
-        "limitations": "short one-node lab; ACK measured in process callback (not broker fsync); stage p99s are separate distributions and must not be added; excludes pre-response projections from end-to-end percentile; no production SLA",
+        "limitations": "short one-node lab; cold historical event replay separated from timed cohort; ACK callback is not broker fsync; stage p99s must not be added; no production SLA",
     }
 
 
