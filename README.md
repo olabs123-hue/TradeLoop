@@ -144,3 +144,15 @@ The React UI displays a sign-in/registration screen when this mode is active. Th
 ## Local individual-account Docker setup
 
 Run `docker compose -f compose.demo.yml -f compose.identity.yml up --build -d` and open `http://127.0.0.1:8000`. User identities are stored in `/data/tradeloop-auth.sqlite3` within the same persistent local volume as the simulated SQLite exchange. Registration issues fixed fictional starting balances, not deposits. Password login has a short local lockout after five failed guesses. **This is still not internet-public safe**: missing MFA, stronger per-user quotas, secure deployment sessions, independent authorization/tenant review and multi-node identity storage.
+
+## Latest engineering verification (experimental, not internet-deployable)
+
+The opt-in C++ price-grid matcher, PostgreSQL-authoritative Kafka projection, event-only state reconstruction, simulated-bot lag measurements, and local reconciliation/monitoring experiments are tracked in [six-phase acceptance evidence](docs/PHASE_ACCEPTANCE.md). The phase document deliberately distinguishes tests that passed from production requirements still missing.
+
+- `engine/include/tradeloop/indexed_bounded_matching_engine.hpp`: a **separate** preallocated fixed-tick-price matching prototype, not the authoritative matcher used by FastAPI. A restricted 20,000-order / 5,000-cancel C++ test observed zero intercepted `operator new/new[]` calls. It does **not** establish zero allocation across the full trading platform.
+- `exchangeapp/event_replay.py`: reconstructs fictional accounts, order states, fills, ledger and position values from immutable committed event records; tests compare canonical hashes. Its event source differs from a standalone Kafka cluster rebuild.
+- `exchangeapp/pg_reconcile.py`: checks a caught-up PostgreSQL primary against an independent Kafka-fed projection and fails on missing events, mismatched balances/fills or invalid ledger postings.
+- `tests/pg_bot_latency.py` and `tests/pg_fault_matrix.py`: disposable CI-only bot projection-lag and precommit process-kill evidence, not production latency/recovery SLAs.
+- `exchangeapp/pg_metrics.py`: optional loopback-only Prometheus gauges for the reconciliation audit and committed Kafka consumer offset lag. Sample host-native config, Grafana dashboard and local alert rules are in `monitoring/`.
+
+**Public deployment is still NOT APPROVED.** Do not advertise a live Render URL or production settlement guarantees without independent review and tested hosted service. This simulator uses fictional balances only.
