@@ -1,3 +1,5 @@
+> **New verification:** [repeatable local trading benchmark](https://github.com/olabs123-hue/TradeLoop/actions/runs/45846642982) with downloadable JSON results, [deployment port exposure gate](https://github.com/olabs123-hue/TradeLoop/actions/runs/45846944461), and WebSocket logout revocation. Benchmark is **sequential SQLite demo**, not full Kafka/PostgreSQL latency. Public deployment remains **not approved**.
+
 > **Lab-only guarded PostgreSQL failover:** [automated promotion after verified Docker fencing](.github/workflows/postgres-failover.yml) passed in CI. This does **not** establish production HA, quorum fencing, RTO/RPO or a safe public deployment. See [release readiness](docs/RELEASE_READINESS.md).
 
 > **PostgreSQL recovery lab:** The optional [primary/standby promotion and logical restore workflow](.github/workflows/postgres-failover.yml) passed. This is a **manually controlled failover simulation** with a separate backup/restore check, **not** automatic HA or approval for public deployment. See [release readiness](docs/RELEASE_READINESS.md).

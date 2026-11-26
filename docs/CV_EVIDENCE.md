@@ -50,3 +50,17 @@ GitHub Actions [45844377526](https://github.com/olabs123-hue/TradeLoop/actions/r
 ## Guarded lab promotion evidence (2026-11-26)
 
 GitHub Actions [45845656505](https://github.com/olabs123-hue/TradeLoop/actions/runs/45845656505) verified a guarded Docker-only promotion controller. It fails closed if the old primary is healthy; after a simulated failure it checks standby state, removes the old-primary container, promotes PostgreSQL and verifies another settled trade and deterministic ledger replay. The existing manual promotion and logical restore job also passed. This is **not** distributed production failover or a zero-downtime guarantee.
+
+## Repeated CI benchmark — GitHub Actions 45846642982 (Nov 26, 2026)
+
+A reproducible `tools/benchmark_suite.py` suite ran three **independent trials** each at 10, 25 and 50 fictional trades, verified exact four-ledger-entry accounting and deterministic replay in every trial, and uploaded the raw JSON report as a GitHub Actions artifact:
+
+[Successful benchmark and artifact](https://github.com/olabs123-hue/TradeLoop/actions/runs/45846642982).
+
+| Sequential trades per trial | Median trades/sec | Median p99 (two-order trade) |
+|---:|---:|---:|
+| 10 | 285.744 | 3.686 ms |
+| 25 | 274.478 | 4.078 ms |
+| 50 | 256.600 | 4.584 ms |
+
+**Scope caution:** One fictional trade is one resting sell limit plus one crossing buy limit order. Measurements include SQLite transactions and repeatedly launching/replaying the C++ matching subprocess in a sequential GitHub-hosted CI runner; they exclude Kafka, authoritative PostgreSQL mode, REST/WebSocket network latency, concurrent bots and sustained loads. The benchmark slows with larger history. These are not high-frequency trading or real-exchange performance figures, and should not be confused with the C++ engine-only microbenchmark. Median p99 refers to the median of the three independent trial p99 values, not one global p99.
