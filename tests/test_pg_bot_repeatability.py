@@ -12,6 +12,10 @@ def sample(bots, number, p99=100.0):
         "clamped_negative_samples": 0,
         "valid_nonnegative_lag_samples": bots * 8,
         "p99_ms": p99,
+        "baseline_reconciliation_passed": True,
+        "baseline_primary_events": 100,
+        "baseline_projected_events": 100,
+        "baseline_replay_seconds": 1.2,
     }
 
 
@@ -44,4 +48,15 @@ def test_bad_latency_and_duplicate_cohorts_rejected():
     reports[0]["p99_ms"] = 10.0
     reports[1]["bot_prefix"] = reports[0]["bot_prefix"]
     with pytest.raises(AssertionError, match="distinct"):
+        summarize(reports, 3, 8)
+
+
+def test_missing_clean_baseline_rejects_p99_as_contaminated():
+    reports = [sample(bots, i) for bots in (4, 8) for i in range(3)]
+    reports[0]["baseline_reconciliation_passed"] = False
+    with pytest.raises(AssertionError, match="incomplete"):
+        summarize(reports, 3, 8)
+    reports[0]["baseline_reconciliation_passed"] = True
+    reports[0]["baseline_projected_events"] = 99
+    with pytest.raises(AssertionError, match="incomplete"):
         summarize(reports, 3, 8)
