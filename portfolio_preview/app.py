@@ -6,15 +6,13 @@ It must NOT be conflated with an approved public internet deployment.
 """
 from __future__ import annotations
 
-import copy
 import hashlib
 import html
 import json
 from pathlib import Path
-from types import MappingProxyType
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse
 
 SNAPSHOT_PATH = Path(__file__).with_name("synthetic_snapshot.json")
 
@@ -85,8 +83,12 @@ table{width:100%;border-collapse:collapse;font-size:.94rem}
 th{text-align:left;color:#a9bdd5;font-weight:600}
 td,th{padding:11px 8px;border-bottom:1px solid #34445d}
 .table-wrap{overflow:auto}
-a{color:#8ed9ff}footer{margin-top:25px;color:#b0bfd6;font-size:.9rem}
-</style></head><body><main>
+a{color:#8ed9ff;text-underline-offset:3px}a:focus-visible{outline:3px solid #8ed9ff;outline-offset:4px;border-radius:3px}
+.skip{position:absolute;left:-100vw;top:8px;padding:10px;background:#fff;color:#000;z-index:5}.skip:focus{left:12px}
+.arch{list-style:none;display:flex;gap:10px;flex-wrap:wrap;margin:0;padding:0}.arch li{background:#223553;border:1px solid #4a6385;border-radius:10px;padding:11px 13px;flex:1 1 145px}
+.proof{padding-left:20px}.proof li{margin-bottom:9px}footer{margin-top:25px;color:#b0bfd6;font-size:.9rem}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+</style></head><body><a class="skip" href="#main">Skip to main content</a><main id="main">
 <div class="top"><div><div class="kicker">TradeLoop / Portfolio demo</div>
 <h1>Inside a trading &amp; settlement simulator</h1>
 <p class="muted">A frozen, synthetic snapshot illustrating price-time matching and balanced ledger postings.</p></div>
@@ -96,18 +98,37 @@ a{color:#8ed9ff}footer{margin-top:25px;color:#b0bfd6;font-size:.9rem}
 <div class="card"><div class="muted">Simulated fills</div><div class="big">""" + esc(len(snapshot["fills"])) + """</div></div>
 <div class="card"><div class="muted">Ledger entries</div><div class="big">""" + esc(len(snapshot["ledger"])) + """</div></div>
 <div class="card"><div class="muted">Ledger balance</div><div class="big">0 net</div></div></div>
+<section class="section" aria-labelledby="architecture-title" style="margin-bottom:18px">
+<h2 id="architecture-title">How the actual simulator is designed</h2>
+<p class="muted">This diagram describes the repository's local engineering system, not a running backend behind this page.</p>
+<ol class="arch" aria-label="TradeLoop architecture">
+<li><strong>React + TypeScript</strong><div class="muted">Order-entry terminal</div></li>
+<li><strong>FastAPI</strong><div class="muted">Simulated admission and risk checks</div></li>
+<li><strong>C++17</strong><div class="muted">Price-time matching</div></li>
+<li><strong>PostgreSQL</strong><div class="muted">Opt-in transactional fictional ledger</div></li>
+<li><strong>Kafka / Redpanda</strong><div class="muted">At-least-once events and idempotent projection</div></li>
+</ol></section>
 <div class="sections">
-<section class="section"><h2>Orders</h2><div class="table-wrap"><table><thead>
+<section class="section"><h2>Orders</h2><div class="table-wrap"><table><caption class="muted">Synthetic resting and completed orders</caption><thead>
 <tr><th>ID</th><th>Side</th><th>Limit</th><th>Remaining</th><th>Status</th></tr></thead><tbody>""" + orders + """</tbody></table></div></section>
-<section class="section"><h2>Fills</h2><div class="table-wrap"><table><thead>
+<section class="section"><h2>Fills</h2><div class="table-wrap"><table><caption class="muted">Fictional executed trade</caption><thead>
 <tr><th>ID</th><th>Counterparties</th><th>Price</th><th>Qty</th></tr></thead><tbody>""" + fills + """</tbody></table></div></section>
-<section class="section"><h2>Fictional balances</h2><div class="table-wrap"><table><thead>
+<section class="section"><h2>Fictional balances</h2><div class="table-wrap"><table><caption class="muted">Synthetic balances after one trade</caption><thead>
 <tr><th>Account</th><th>Cash</th><th>Units</th></tr></thead><tbody>""" + balances + """</tbody></table></div></section>
 <section class="section"><h2>Technical evidence</h2><p>This display does not execute orders.
 Matching, durability, Kafka delivery and replay are covered separately by reproducible CI tests.</p>
 <p><a href="/api/preview">View sanitized fixture JSON</a></p>
-<p><a href="https://github.com/olabs123-hue/TradeLoop">Source and verification</a></p></section>
-</div><footer>All balances and identities are fictional. No registration, funding,
+<p><a href="https://github.com/olabs123-hue/TradeLoop">Explore the complete source code</a></p>
+<p><a href="https://github.com/olabs123-hue/TradeLoop/blob/main/docs/CV_EVIDENCE.md">Read measured results and CV evidence</a></p>
+<p><a href="https://github.com/olabs123-hue/TradeLoop/blob/main/docs/PHASE_ACCEPTANCE.md">Review verification and limitations by phase</a></p>
+</section>
+</div><section class="section" aria-labelledby="proof-title" style="margin-top:18px"><h2 id="proof-title">Verified engineering experiments</h2>
+<p class="muted">Independent automated runs, not metrics generated by this static page or public deployment service.</p>
+<ul class="proof"><li><a href="https://github.com/olabs123-hue/TradeLoop/actions/runs/45859383584">Matching engine tests and restricted allocation benchmark</a></li>
+<li><a href="https://github.com/olabs123-hue/TradeLoop/actions/runs/45859859261">Kafka / PostgreSQL integration and reconciliation</a></li>
+<li><a href="https://github.com/olabs123-hue/TradeLoop/actions/runs/45860886900">Disposable crash, rollback and recovery experiments</a></li></ul>
+<p class="muted">No production SLO or audit certification is claimed. Zero intercepted C++ allocation calls applies only to a separate bounded matching prototype under its specified synthetic test.</p>
+</section><footer>All balances and identities are fictional. No registration, funding,
 order submission, WebSocket access, broker connection, or database connection.
 Fixture SHA-256: <code>""" + esc(digest[:16]) + """…</code>.</footer>
 </main></body></html>"""
