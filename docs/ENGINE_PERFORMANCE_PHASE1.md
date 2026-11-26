@@ -62,3 +62,15 @@ The cache holds no live orders; each recycled node is reinitialised with the new
 The profiler now includes a fourth same-workload run with `--reserve-orders --reuse-result --recycle-nodes` and a 1024-node cache. This does not eliminate allocations from ID nodes, new price levels, hash bookkeeping or trade-result growth beyond reserved capacity. Do **not** claim zero allocations, even if a narrower warmed workload happens to exhibit zero calls.
 
 A bounded cache can retain memory longer, while `std::list::splice` operations assume identical list allocators and a single-writer engine; this code still needs wider stress/fault testing before production use.
+
+## Standalone bounded-storage proof of concept
+
+`engine/include/tradeloop/bounded_matching_engine.hpp` defines a **separate experimental** `BoundedMatchingEngine`. It preallocates a fixed vector of resting-order slots and a dense used-ID marker array at construction. It scans slots for the best maker by price and arrival sequence, retaining FIFO within each price. It does **not** replace `MatchingEngine` in the gateway, journal or SQLite/PostgreSQL settlement paths.
+
+This implementation intentionally trades speed and generality for predictable storage: maker search is `O(max_resting × matched_makers)` and cancellations are `O(max_resting)`. Order IDs must fall within the configured maximum, the caller must pre-reserve at least `max_resting` result trades, and an at-capacity limit order with possible remainder is conservatively rejected **before any mutation**, even if matching might have freed a slot. A rejected order does not consume its ID. Unbounded production-like order streams are **not supported**.
+
+The standard reference-oracle test executes **10,000 seeded operations** with the bounded implementation and compares every fill, bid/ask aggregation and resting count against the independent reference; the test also asserts a bounded capacity rejection and successful reuse of the rejected ID.
+
+`benchmarks/bounded_profile.cpp` explicitly checks intercepted C++ global `new`/`new[]` calls **during `submit_into` only** for 10,000 alternating one-lot sell/buy pairs (20,000 accepted orders), using an eight-slot preallocated engine and eight pre-reserved trade results. It fails if any instrumented allocation occurs or output differs from the standard matcher; this is a **restricted micro-workload**. It does not cover other allocator APIs, hidden library allocations, multiple threads, large books, serialization, storage, settlement or networking. The reported overall throughput also includes oracle comparison, unlike the p99 latency.
+
+Only if the CI run passes may we say *this one preallocated bounded hot path had zero intercepted new/new[] calls for that workload*. It does not validate the original CV's unqualified zero-allocation critical-path statement, and this slow-scan prototype has not been evaluated for general low-latency throughput.
