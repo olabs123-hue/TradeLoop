@@ -1,30 +1,36 @@
 # TradeLoop — real-time trading and settlement simulator
 
-> **Status: Week 1 / milestone 1.** This repository currently contains a standalone C++17 matching engine and tests, **not** a connected settlement platform or public live demo.
+> **Status: Milestone 2 (durable journal + replay).** The repo contains a C++17 matching engine and local single-writer persistent journal. Kafka, ledger, frontend, gateway and a live demo are **not yet built**.
 
-## Goal
+## End goal
+A fictional trading simulator: React/TypeScript trading terminal → FastAPI pre-trade risk → C++17 price-time matching → Kafka → PostgreSQL double-entry settlement → positions/P&L and live WebSockets. No actual money or exchange connectivity.
 
-Build an auditable simulation: React/TypeScript trading interface → FastAPI risk gateway → C++17 price-time-priority matcher → Kafka durable event log → PostgreSQL double-entry settlement and positions/P&L → live WebSocket updates. All orders and balances are fictional.
+## Implemented
+- C++17 matching engine: price-time priority; limit (GTC), market (IOC), partial fills, cancel, duplicate-ID protection.
+- Integer price ticks and quantities; reference-model randomized comparison (10,000 operations).
+- Single-writer POSIX command journal: versioned sequence, CRC32 checksum, fsync-before-apply, flock process locking.
+- On restart, replay every verified complete command. Safely discard only an incomplete trailing record; reject fully written corrupt records.
+- Deterministic regression digest, 10 reproducible replay checks of 2,000 commands, plus crash-window and torn-tail tests.
+- Engine-only benchmark; GitHub Actions CI.
 
-## Current milestone
-
-- Price-time priority, maker-price fills, partial fills, limit (GTC) and market (IOC) orders, cancellations, duplicate-order ID rejection.
-- Integer price ticks and quantities; deterministic book snapshots.
-- Independent, slower reference implementation with seeded randomized comparisons (10,000 operations) and edge cases.
-- Engine-only synthetic throughput and latency benchmark. **Not end-to-end.**
-- GitHub Actions C++17 build and tests.
-
-## Build and test
-
+## Build and test (Linux/macOS)
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ./build/engine_benchmark
+./build/journal_demo /tmp/tradeloop-demo.journal
+./build/journal_demo /tmp/tradeloop-demo.journal
 ```
+The two journal-demo invocations must print the **same command count and digest**.
 
-## Design and limitations
+## Reliability boundary
+This is **local replay**, not replicated durable Kafka delivery, transactional settlement or crash-proof deployment. The journal does not yet include snapshots/compaction, durable parent-directory creation, simulated account balances or settlement. The matcher can allocate memory; do not claim heap-free critical path. See [design notes](docs/DESIGN.md).
 
-See [DESIGN.md](docs/DESIGN.md). Kafka, settlement, account balances, durable replay, fault injection and production-grade latency guarantees have **not yet been implemented**. The matching engine uses in-memory standard-library containers and is not heap-allocation-free.
-
-All benchmark figures must be accompanied by reproducible workload details, test results and CI evidence.
+## Roadmap
+1. ✅ C++17 matching engine + seeded reference tests + benchmark.
+2. ✅ Local durable command journal + deterministic replay + corruption/failure-window tests.
+3. ⬜ Durable Kafka event pipeline and pre-trade reservations.
+4. ⬜ PostgreSQL idempotent double-entry settlement and invariants.
+5. ⬜ Positions/P&L, WebSockets and React terminal.
+6. ⬜ Fault injection, stronger replay reconciliation, observability and end-to-end benchmarks.

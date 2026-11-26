@@ -13,5 +13,9 @@ jobs:
         run: cmake --build build --parallel 2
       - name: Run deterministic reference-model tests
         run: ctest --test-dir build --output-on-failure
+      - name: Verify journal restart and deterministic replay
+        run: |
+          ./build/journal_demo /tmp/tradeloop-ci-journal
+          ./build/journal_demo /tmp/tradeloop-ci-journal
       - name: Run synthetic engine-only benchmark (informational)
         run: ./build/engine_benchmark
