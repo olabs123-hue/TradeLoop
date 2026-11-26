@@ -52,3 +52,18 @@ These are measurements of two **short, sequentially executed cohorts**, not sust
 `tests/pg_metrics_live.py` now executes after the live bot and replay experiments: it binds the reconciliation exporter to `127.0.0.1`, performs three real HTTP scrapes, requires zero missing fills, missing events, pending outbox entries and invalid ledger fills, checks an actual trading URL is not available, and verifies that a deliberately missing projection returns HTTP 503 with a Prometheus `up 0` metric. Results are written to `pg-monitoring-smoke.json` and must pass the fail-closed acceptance report.
 
 This validates a **running local metrics endpoint**; Grafana dashboards and rule examples exist separately but still are not a hosted continuous operations service.
+
+## Coherent bounded executable matching measurements (2026-11-26)
+
+[Engine profiling CI run 45868662697](https://github.com/olabs123-hue/TradeLoop/actions/runs/45868662697) produced `bounded-session-profile.json` for **the same optional C++ command matching executable**:
+
+| Metric | Verified one-run synthetic result |
+|---|---:|
+| Fixed-tick bounded matcher submit p99 | **2.214 µs** |
+| Matching-only timed submit calls/second | **583,393.744 (~583K/sec)** |
+| Accepted limit-order submissions | **20,000** |
+| Explicit cancellation commands | **5,000** |
+| Intercepted global C++ `new/new[]` inside submit/cancel | **0** |
+| Rejected submissions | **0** |
+
+All three performance figures now refer to one implementation and the **same** synthetic workload instead of mixing the default unrestricted engine's 100k-order throughput with the bounded prototype's allocation results. The `--profile-matching` mode times individual `IndexedBoundedMatchingEngine::submit_into` calls and divides the number of submissions by the sum of their measured durations. It excludes process input/output, cancel duration from throughput, FastAPI gateway, durable storage, Kafka and PostgreSQL. It is not process-wall throughput or end-to-end platform latency. The alternative is constrained to 512 simultaneous resting orders, tick prices 1..4096 and IDs 1..100000, and remains **opt-in**. A CI benchmark run is not a production service-level objective.
