@@ -18,8 +18,8 @@ MATCHER = str(Path(__file__).resolve().parents[1] / "build" / "matching_session"
 
 
 def run(rounds=3):
-    if not DSN:
-        raise RuntimeError("TRADELOOP_PG_DSN required for disposable test")
+    if not DSN or os.environ.get("TRADELOOP_DISPOSABLE_INTEGRATION") != "1":
+        raise RuntimeError("requires disposable CI PostgreSQL (explicit opt-in)")
     x = PostgresExchange(DSN, MATCHER)
     initial = x.state()["state_hash"]
     measurements = []
