@@ -46,3 +46,7 @@ A distinct three-broker Redpanda CI workflow [45843091351](https://github.com/ol
 ## Controlled PostgreSQL promotion and disaster-recovery rehearsal
 
 GitHub Actions [45844377526](https://github.com/olabs123-hue/TradeLoop/actions/runs/45844377526) successfully validated a read-only PostgreSQL 16 streaming replica with identical trading ledger state, explicit primary shutdown, manual standby promotion, a new settled trade and replay audit, and a logical dump/restore into a second database with another successful simulated trade. This evidence supports **manual database recovery and logical restoration in a local lab only**. It does not support claims of automatic failover, zero downtime, zero data loss under unplanned crashes, or service-level HA.
+
+## Guarded lab promotion evidence (2026-11-26)
+
+GitHub Actions [45845656505](https://github.com/olabs123-hue/TradeLoop/actions/runs/45845656505) verified a guarded Docker-only promotion controller. It fails closed if the old primary is healthy; after a simulated failure it checks standby state, removes the old-primary container, promotes PostgreSQL and verifies another settled trade and deterministic ledger replay. The existing manual promotion and logical restore job also passed. This is **not** distributed production failover or a zero-downtime guarantee.

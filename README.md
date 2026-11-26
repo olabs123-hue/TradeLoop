@@ -1,3 +1,5 @@
+> **Lab-only guarded PostgreSQL failover:** [automated promotion after verified Docker fencing](.github/workflows/postgres-failover.yml) passed in CI. This does **not** establish production HA, quorum fencing, RTO/RPO or a safe public deployment. See [release readiness](docs/RELEASE_READINESS.md).
+
 > **PostgreSQL recovery lab:** The optional [primary/standby promotion and logical restore workflow](.github/workflows/postgres-failover.yml) passed. This is a **manually controlled failover simulation** with a separate backup/restore check, **not** automatic HA or approval for public deployment. See [release readiness](docs/RELEASE_READINESS.md).
 
 > **New test:** [three-broker Kafka failover](.github/workflows/quorum.yml) independently verifies leader election and 30/30 acknowledged events after killing one broker. PostgreSQL service/database HA and secure public deployment remain outstanding.

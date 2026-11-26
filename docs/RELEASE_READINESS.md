@@ -109,3 +109,11 @@ Verified in [PostgreSQL HA and restore CI run 45844377526](https://github.com/ol
 The two-container lab is independent of the single-PostgreSQL TradeLoop production-like simulation. It does not mean the normal `compose.full.yml` services are configured for high availability.
 
 Official PostgreSQL references: [pg_basebackup](https://www.postgresql.org/docs/16/app-pgbasebackup.html), [standby and failover](https://www.postgresql.org/docs/16/warm-standby-failover.html).
+
+## Guarded automated PostgreSQL promotion — disposable lab only
+
+The `tests/pg_ha/guarded_failover.py` controller is explicitly gated by `TRADELOOP_DISPOSABLE_HA_LAB=1` and restricted to `compose.pg-ha-lab.yml`. It refuses promotion when the existing primary answers as writable, compares all committed trading tables with the saved primary evidence while the standby remains read-only, stops **and removes** the old Docker primary container, re-checks the baseline, then executes `pg_ctl promote` on the standby. The existing `tests.postgres_standby_drill.verify_promoted` checks a new trade, ledger invariants and deterministic replay after promotion.
+
+The separate `lab-controller` CI job passed in [run 45845656505](https://github.com/olabs123-hue/TradeLoop/actions/runs/45845656505), including deliberate **fail-closed refusal** while the primary is still healthy and successful promotion after the primary was stopped. The original controlled-promotion and logical-restore CI job passed in the same run.
+
+**Strict limitations:** The simulated failure is deliberately induced by the CI harness. The controller assumes exclusive authority over a **single Docker daemon** and has no third-party witness, quorum election, external power fencing, network-partition proof, distributed leases, stale-leader service routing, automatic client reconnection or recovery SLA. Container removal is not a durable production fencing method: an operator could recreate the old primary using its untouched volume. The original primary must **never** rejoin as a writer. This code must not be deployed on public or production infrastructure.
