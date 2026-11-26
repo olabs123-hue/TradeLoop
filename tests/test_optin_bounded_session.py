@@ -1,0 +1,57 @@
+"""Opt-in fixed-grid executable must be protocol-equivalent within its limits."""
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from exchangeapp.core import Exchange
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT = str(ROOT / "build" / "matching_session")
+BOUNDED = str(ROOT / "build" / "bounded_matching_session")
+
+
+def execute(executable, commands, *flags):
+    result = subprocess.run([executable, *flags], input="\n".join(commands) + "\n",
+                            capture_output=True, text=True, check=True, timeout=15)
+    return [json.loads(line) for line in result.stdout.splitlines()]
+
+
+def test_bounded_protocol_and_fill_fifo():
+    commands = [
+        "N 1 S 105 2",
+        "N 2 S 100 2",
+        "N 3 S 100 1",
+        "N 4 B 101 3",
+        "C 1",
+        "N 5 B 99 1",
+        "N 6 S 99 1",
+        "C 5",
+        "N 7 B 100 1",
+    ]
+    assert execute(BOUNDED, commands) == execute(DEFAULT, commands)
+    assert execute(BOUNDED, commands, "--skip-output", str(len(commands)-1)) == execute(DEFAULT, commands)[-1:]
+
+
+def test_bounded_only_rejects_explicit_domain_exhaustion():
+    # Never silently change semantics for IDs / tick prices outside the
+    # documented finite grid. A rejected ID remains available for later use.
+    a = execute(BOUNDED, ["N 1 S 4097 1", "N 1 S 100 1", "N 100001 B 101 1"])
+    assert [r["accepted"] for r in a] == [False, True, False]
+
+
+def test_optin_path_runs_same_fake_money_exchange(tmp_path):
+    default = Exchange(str(tmp_path / "default.sqlite3"), DEFAULT)
+    bounded = Exchange(str(tmp_path / "bounded.sqlite3"), BOUNDED)
+    for exchange in (default, bounded):
+        exchange.seed("buyer", 5000, 0)
+        exchange.seed("seller", 0, 10)
+        exchange.place("seller", "sell-a", "sell", 100, 4)
+        exchange.place("seller", "sell-b", "sell", 100, 2)
+        exchange.place("buyer", "buy-a", "buy", 102, 3)
+        exchange.cancel("seller", 2)
+        exchange.place("buyer", "buy-b", "buy", 100, 1)
+    assert default.state()["state_hash"] == bounded.state()["state_hash"]
+    assert bounded.replay_audit()["ok"]
+    assert default.replay_audit()["ok"]
