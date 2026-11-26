@@ -1,0 +1,42 @@
+name: TradeLoop reproducible end-to-end demo benchmark
+on:
+  push:
+    paths:
+      - "tools/benchmark_suite.py"
+      - "tests/test_benchmark_suite.py"
+      - ".github/workflows/benchmark.yml"
+      - "exchangeapp/core.py"
+      - "exchangeapp/invariants.py"
+      - "tools/matching_session.cpp"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build C++ matching session
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+      - name: Install Python test requirements
+        run: python -m pip install -r exchangeapp/requirements.txt pytest
+      - name: Unit test measurement and summary calculations
+        run: python -m pytest tests/test_benchmark_suite.py -q
+      - name: Repeat demo benchmark with accounting and replay invariants
+        env:
+          PYTHONHASHSEED: '0'
+        run: |
+          python -m tools.benchmark_suite --counts 10,25,50 --repeats 3 --output benchmark-results/tradeloop-results.json
+      - name: Preserve raw machine-readable report
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradeloop-sequential-demo-benchmark
+          path: benchmark-results/tradeloop-results.json
+          if-no-files-found: error
+          retention-days: 30
