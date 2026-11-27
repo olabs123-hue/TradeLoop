@@ -82,9 +82,12 @@ class InsertedCommand:
 
 class PostgresExchange(Exchange):
     def __init__(self, dsn, matching_binary=None, *, timing_callback=None,
-                 connection_pool=None):
+                 connection_pool=None, matcher_retries=0):
         # Optional diagnostic callback(name: str, elapsed_ns: int).
         # No measurements, locks, or DB behavior change without opt-in.
+        if type(matcher_retries) is not int or matcher_retries not in (0, 1):
+            raise ValueError('matcher_retries must be 0 or 1')
+        self.matcher_retries = matcher_retries
         self._timing_callback = timing_callback
         # Explicit opt-in pool; never created implicitly. Caller owns its lifecycle.
         self._connection_pool = connection_pool
