@@ -38,3 +38,22 @@ def test_kafka_offset_lag_optional():
     assert 'tradeloop_kafka_projection_offset_lag 7\n' in output
     with pytest.raises(ValueError, match='invalid Kafka offset lag'):
         format_metrics(example(), kafka_lag=-1)
+
+
+def test_scrape_latency_and_error_counter():
+    out = format_metrics(example(), scrape_duration_seconds=0.125, scrape_errors_total=3)
+    assert 'tradeloop_pg_metrics_scrape_duration_seconds 0.125000\n' in out
+    assert 'tradeloop_pg_metrics_scrape_errors_total 3\n' in out
+    assert '# TYPE tradeloop_pg_metrics_scrape_errors_total counter' in out
+
+
+@pytest.mark.parametrize("bad", [-0.01, float('nan'), float('inf'), "slow", True])
+def test_reject_invalid_scrape_duration(bad):
+    with pytest.raises(ValueError, match='invalid scrape duration'):
+        format_metrics(example(), scrape_duration_seconds=bad)
+
+
+@pytest.mark.parametrize("bad", [-1, 2.5, "one", True])
+def test_reject_invalid_scrape_error_count(bad):
+    with pytest.raises(ValueError, match='invalid scrape error counter'):
+        format_metrics(example(), scrape_errors_total=bad)
