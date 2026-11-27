@@ -266,15 +266,19 @@ void indexed_bounded_tests() {
     assert(r.status == OrderStatus::Accepted && e.contains(6));
     assert(e.asks() == std::vector<Level>({{101, 1}}));
 }
+// 1,000 independent bounded-grid command sequences (40 operations each).
+// This checks the actual allocation-free matching implementation against the
+// independent O(n) reference while keeping the price and ID bounds explicit.
 void indexed_reference_comparison() {
-    std::mt19937_64 rng(0x1EDB00C);
-    for (int round=0; round<50; ++round) {
+    for (int round=0; round<1000; ++round) {
+        std::mt19937_64 rng(0x1EDB00CULL +
+            static_cast<std::uint64_t>(round) * 0x9e3779b97f4a7c15ULL);
         IndexedBoundedMatchingEngine indexed(256, 512, 80, 120);
         ReferenceBook reference;
         SubmitResult result;
         result.trades.reserve(256);
         OrderId next_id=1;
-        for (int step=0; step<200; ++step) {
+        for (int step=0; step<40; ++step) {
             if (next_id>1 && rng()%5==0) {
                 const auto id=1+rng()%(next_id-1);
                 assert(indexed.cancel(id)==reference.cancel(id));
