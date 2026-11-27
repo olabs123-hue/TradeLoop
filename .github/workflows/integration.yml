@@ -11,6 +11,8 @@ on:
       - 'tests/test_matcher_crash_evidence.py'
       - 'tests/pg_bot_latency.py'
       - 'tests/pg_replay_matrix.py'
+      - 'tests/pg_fresh_topic_replay.py'
+      - 'tests/test_fresh_topic_replay.py'
       - 'tests/pg_metrics_live.py'
       - 'tests/test_pg_bot_timing.py'
       - 'tools/cv_acceptance_report.py'
@@ -106,6 +108,21 @@ jobs:
         with:
           name: pg-event-replay-matrix-${{ github.run_id }}
           path: benchmark-results/pg-event-replays.json
+          if-no-files-found: ignore
+      - name: Reject missing, duplicated or changed fresh-topic replay events
+        run: python -m pytest tests/test_fresh_topic_replay.py -q
+      - name: Reconstruct committed fictional state through a fresh Kafka topic
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+          KAFKA_BOOTSTRAP: '127.0.0.1:9092'
+        run: python -m tests.pg_fresh_topic_replay
+      - name: Preserve fresh-topic replay evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pg-fresh-topic-replay-${{ github.run_id }}
+          path: benchmark-results/pg-fresh-topic-replay.json
           if-no-files-found: ignore
       - name: Verify repeated live loopback reconciliation metrics and error detection
         env:
