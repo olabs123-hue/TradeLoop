@@ -10,8 +10,14 @@
 | 2. C++ matching p99, throughput, zero allocation | Opt-in **bounded** matcher: **2.214 µs p99**, **~583K matching-only submissions/s**, zero intercepted `new/new[]` in 20K submissions + 5K cancellations; 1,000 seeded reference command sequences | **Default/unbounded engine is not zero allocation**, metrics exclude API, database and network |
 | 3. Idempotent Kafka settlement effects and p99 | Full ledger/position reconciliation of **288 burst**, **256 ABBA/BAAB**, and **720 paced** fictional fills in separate CI modes; successful repeated same-event projection and post-ACK crash recovery | The 720-fill paced run is **closed-loop**, short and single-host; no sustained production latency SLO |
 | 4. Kill matching child, consumer, database and recover | **9** discrete verified synthetic faults: 3 client precommit kills, 1 consumer post-PG-commit/pre-offset kill, 1 PostgreSQL midtransaction server kill, 3 intentional DB stop/restarts, **1 real compiled C++ matcher-child SIGKILL** | Mixed failure types and unlike time boundaries; manual matcher retry, **not automatic production HA/RTO** |
-| 5. Deterministic event replay | **25/25** independent committed-event decode/reconstruction checks, matching account positions, orders, fills, ledger and state hashes | Not Kafka cluster disaster recovery |
+| 5. Deterministic event replay | **25/25** independent committed-event decode/reconstruction checks, plus a separately passing fresh disposable Kafka-topic replay that reproduces the committed PostgreSQL state hash | The fresh topic is populated from an existing PostgreSQL snapshot; this is not lost-log or Kafka cluster disaster recovery |
 | 6. Invariants and monitoring | Actual local Prometheus/Grafana and alert-rule tests, reconciliation exporter and CI schedules (monitoring every 6 hours; integration and settlement daily) | Scheduled disposable CI is not 24/7 hosted monitoring or automatic paging |
+
+## Post-release engineering gates (27 November 2026)
+
+- [Fresh Kafka-topic replay, PR #30](https://github.com/olabs123-hue/TradeLoop/pull/30) **merged after Redpanda/PostgreSQL integration, integrated tests and security CI passed**. It republishes a complete committed PostgreSQL event snapshot to a unique disposable Kafka topic and consumes from offset zero. It reconstructs accounts, orders, fills and ledger with the expected state hash and tests rejection of missing, duplicate or altered events. **This does not recreate lost Kafka data or a broker cluster.**
+- [Default matching engine allocation evidence, PR #31](https://github.com/olabs123-hue/TradeLoop/pull/31) **merged after C++ profiling, integrated tests and security CI passed**. The resulting comparison artifact separately reports the unbounded default matcher and three opt-in optimization configurations. **No zero-allocation guarantee for the default engine is established.**
+- The independent **25/25** replay count and the **2.214 µs / ~583K matching-only submissions/s** measurements remain tied to their original, separate test scopes; neither figure should be ascribed to a publicly hosted end-to-end trading pipeline.
 
 ## Latest directly inspectable acceptance runs
 
