@@ -1,0 +1,71 @@
+name: TradeLoop extended paced settlement lab
+on:
+  pull_request:
+    paths:
+      - 'tests/pg_extended_paced_settlement.py'
+      - 'tests/test_pg_extended_paced_settlement.py'
+      - 'tests/pg_bot_latency.py'
+      - 'exchangeapp/**'
+      - '.github/workflows/extended-paced-settlement.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  extended:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build compiled C++ matcher
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+      - name: Install Python broker and database dependencies
+        run: python -m pip install -r exchangeapp/requirements.txt
+      - name: Reject incomplete or mislabelled long-cohort evidence
+        run: python -m pytest tests/test_pg_extended_paced_settlement.py -q
+      - name: Start clean disposable Kafka and PostgreSQL services
+        run: |
+          docker compose -f compose.full.yml up -d --wait redpanda postgres
+          docker compose -f compose.full.yml ps
+      - name: Create isolated single-partition settlement event topic
+        run: |
+          python - <<'PY'
+          import time
+          from confluent_kafka.admin import AdminClient, NewTopic
+          from exchangeapp.pg_outbox import TOPIC
+          admin=AdminClient({'bootstrap.servers': '127.0.0.1:9092'})
+          deadline=time.monotonic()+45
+          while True:
+              try:
+                  admin.list_topics(timeout=5)
+                  break
+              except Exception:
+                  if time.monotonic()>deadline: raise
+                  time.sleep(1)
+          future=admin.create_topics([NewTopic(TOPIC,num_partitions=1,replication_factor=1)],operation_timeout=20)[TOPIC]
+          future.result(timeout=25)
+          print('PASS fresh isolated topic',TOPIC)
+          PY
+      - name: Run independent 4/8-bot 240-fill extended paced workload
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+          KAFKA_BOOTSTRAP: '127.0.0.1:9092'
+        run: python -m tests.pg_extended_paced_settlement --output benchmark-results/pg-extended-paced.json
+      - name: Archive both reconciled cohorts and independent p99 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pg-extended-paced-${{ github.run_id }}
+          path: benchmark-results/pg-extended-paced.json
+          if-no-files-found: ignore
+      - name: Diagnose failed disposable experiment
+        if: failure()
+        run: docker compose -f compose.full.yml logs --tail 80 postgres redpanda
+      - name: Remove disposable broker and database
+        if: always()
+        run: docker compose -f compose.full.yml down -v
