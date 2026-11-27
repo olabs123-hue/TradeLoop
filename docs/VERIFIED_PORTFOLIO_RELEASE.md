@@ -21,9 +21,9 @@
 - [Reversed ABBA+BAAB pooled/unpooled performance comparison](https://github.com/olabs123-hue/TradeLoop/actions/runs/45885385469): **256/256** fictional fills reconciled, pooled PostgreSQL checkout p50 lower in both order-reversal blocks; no statistically significant or public service claim.
 - [Genuine local Prometheus/Grafana and alert tests](https://github.com/olabs123-hue/TradeLoop/actions/runs/45883716023): loopback-only, not permanently hosted.
 
-## CV-safe wording (for a software engineering internship)
+## Evidence-based project description (not a production-service claim)
 
-**TradeLoop — Trading & Settlement Simulator | C++17, Kafka, PostgreSQL, FastAPI, React/TypeScript | 2026–Present**
+**TradeLoop — Local Trading & Settlement Simulator | C++17, Kafka, PostgreSQL, FastAPI, React/TypeScript**
 
 - Built a fictional-money, end-to-end simulated order-entry and settlement platform with React/TypeScript, FastAPI risk checks, a C++17 price-time matching engine, Kafka event publication and idempotent PostgreSQL double-entry projection.
 - Benchmarked an **opt-in bounded** matcher at **2.214 µs p99** and **~583K matching-only submit calls/s**, with zero intercepted C++ allocations in 20K accepted submissions and 5K cancels; tested 1,000 independent randomized reference-command sequences.
@@ -31,7 +31,7 @@
 - Verified **9 distinct synthetic fault injections**, including compiled C++ child termination, consumer redelivery and PostgreSQL crashes, with no ledger imbalance; reconstructed matching state hashes and full positions/ledger across **25/25** replay trials.
 - Provisioned and tested **local** Prometheus/Grafana reconciliation dashboards and alert rules, plus recurring GitHub Actions checks. Dashboards are **not publicly or continuously hosted**.
 
-The full five-bullet version is a pool of evidence-based claims; shorten it according to the available CV space. Do not use the static portfolio preview URL as a working trading-platform URL until independently verifying a successful deployment.
+The descriptions above are optional, scoped summaries of measured simulator work, not proof of a deployed exchange. Do not use the static portfolio preview URL as a working trading-platform URL until independently verifying a successful deployment. The historical acceptance reports and evidence aggregation script remain for reproducibility; their earlier observations may predate these trials.
 
 ## Explicit remaining external work
 
