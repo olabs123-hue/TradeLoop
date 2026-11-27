@@ -23,7 +23,12 @@ class TradingError(ValueError):
         self.status = status
 
 class Exchange:
-    def __init__(self, path, matching_binary=None):
+    def __init__(self, path, matching_binary=None, *, matcher_retries=0):
+        if type(matcher_retries) is not int or matcher_retries not in (0, 1):
+            raise ValueError('matcher_retries must be 0 or 1')
+        # Explicitly opt-in: only the deterministic, side-effect-free matcher
+        # child is restarted before any settlement/ledger mutation occurs.
+        self.matcher_retries = matcher_retries
         self.path = str(path)
         self.binary = str(matching_binary or os.environ.get('TRADELOOP_MATCHER', './build/matching_session'))
         if not Path(self.binary).is_file():
@@ -118,14 +123,36 @@ class Exchange:
             if x['kind']=='C': return f"C {x['order_id']}"
             return f"N {x['order_id']} {x['side']} {x['price']} {x['quantity']}"
         script='\n'.join(map(cmd,previous+[command]))+'\n'
-        try:
-            result=subprocess.run([self.binary,'--skip-output',str(len(previous))],
-                                  input=script,text=True,capture_output=True,timeout=8,check=True)
-            output=[json.loads(x) for x in result.stdout.splitlines() if x.strip()]
-        except (subprocess.TimeoutExpired, subprocess.CalledProcessError,ValueError) as exc:
-            raise TradingError('matching engine unavailable; transaction rolled back',503) from exc
-        if len(output)!=1: raise TradingError('matching output size mismatch',503)
-        return output[-1]
+        # The subprocess only computes a deterministic answer from the
+        # already-serialized command history; it does NOT write the ledger.
+        # Re-invoking the same commands after a child crash is safe *here*,
+        # inside the still-uncommitted database transaction. This is NOT a
+        # generic retry of an order after an ambiguous database commit.
+        attempts = getattr(self, 'matcher_retries', 0) + 1
+        for attempt in range(attempts):
+            try:
+                result = subprocess.run(
+                    [self.binary, '--skip-output', str(len(previous))],
+                    input=script, text=True, capture_output=True, timeout=8,
+                    check=True,
+                )
+            except (subprocess.TimeoutExpired, subprocess.CalledProcessError,
+                    OSError) as exc:
+                if attempt + 1 < attempts:
+                    continue
+                raise TradingError(
+                    'matching engine unavailable; transaction rolled back', 503
+                ) from exc
+            try:
+                output = [json.loads(line) for line in result.stdout.splitlines()
+                          if line.strip()]
+            except ValueError as exc:
+                # Malformed success output is a protocol violation, not a crash.
+                raise TradingError('invalid matching output; transaction rolled back', 503) from exc
+            if len(output) != 1:
+                raise TradingError('matching output size mismatch', 503)
+            return output[-1]
+        raise AssertionError('unreachable matching retry state')
 
     def place(self, account,request_key,side,price,quantity):
         if side not in ('buy','sell'): raise TradingError('unknown side',422)
