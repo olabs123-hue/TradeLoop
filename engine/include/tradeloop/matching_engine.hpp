@@ -64,6 +64,8 @@ public:
     // Opt-in reuse of emptied std::map price-level nodes, per side. Off by default.
     // Limits and vector reserves are set before the timed matching workload.
     void set_price_level_cache_limit(std::size_t max_cached_levels_per_side);
+    // Opt-in reuse of removed unordered_map index nodes; off by default.
+    void set_order_index_cache_limit(std::size_t max_cached_indices);
     SubmitResult submit(const NewOrder& order);
     // Reuse an existing result's trade-vector capacity across submissions.
     // The result is overwritten (including on rejection); do not share it across threads.
@@ -96,10 +98,14 @@ private:
     std::vector<BidBook::node_type> recycled_bid_levels_;
     std::vector<AskBook::node_type> recycled_ask_levels_;
     std::unordered_map<OrderId, Location> index_;
+    std::size_t max_cached_indices_{0};
+    std::vector<decltype(index_)::node_type> recycled_index_nodes_;
     std::unordered_set<OrderId> seen_ids_; // IDs cannot be reused, even after a fill/cancel
     std::uint64_t next_trade_id_{1};
 
     void add_resting(const NewOrder& order, Quantity remainder);
+    void add_index(OrderId id, const Location& location);
+    void remove_index(OrderId id);
     void recycle_removed_node(Queue& queue, Queue::iterator position);
     BidBook::iterator bid_level(Price price);
     AskBook::iterator ask_level(Price price);
