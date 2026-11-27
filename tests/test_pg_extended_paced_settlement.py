@@ -16,6 +16,17 @@ def cohort(bots):
         "valid_nonnegative_lag_samples": bots * 20,
         "p99_ms": 25.5,
         "order_submission_completed_seconds": 9.8,
+        "slow_fill_timeline_diagnostics": {
+            "sample_count": bots * 20,
+            "nonnegative_response_to_projection_samples": bots * 20,
+            "ack_callbacks_after_projection_count": 0,
+            "root_cause_proven": False,
+            "slowest_fills": [{"synthetic_event_id": "fill:1", "response_to_projection_ms": 25.5}],
+        },
+        "ranked_stage_diagnostics": {
+            "root_cause_proven": False,
+            "ranked_stage_p99s": [{"stage": "projection_apply_event", "p99_ms": 1.0}],
+        },
     }
 
 
@@ -46,4 +57,18 @@ def test_nonindependent_cohorts():
     rows = [cohort(4), cohort(8)]
     rows[1]["bot_prefix"] = rows[0]["bot_prefix"]
     with pytest.raises(AssertionError, match="incomplete"):
+        validate(rows)
+
+
+def test_missing_tail_diagnostics_rejected():
+    rows = [cohort(4), cohort(8)]
+    del rows[0]["slow_fill_timeline_diagnostics"]
+    with pytest.raises(AssertionError, match="diagnostics"):
+        validate(rows)
+
+
+def test_misleading_root_cause_claim_rejected():
+    rows = [cohort(4), cohort(8)]
+    rows[1]["ranked_stage_diagnostics"]["root_cause_proven"] = True
+    with pytest.raises(AssertionError, match="diagnostics"):
         validate(rows)

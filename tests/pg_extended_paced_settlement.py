@@ -39,6 +39,19 @@ def validate(reports):
                 type(active) not in (float, int) or not math.isfinite(active) or
                 active < 7.0):
             raise AssertionError("invalid or incomplete extended paced cohort")
+        timeline = r.get("slow_fill_timeline_diagnostics")
+        stages = r.get("ranked_stage_diagnostics")
+        if (not isinstance(timeline, dict) or
+                timeline.get("sample_count") != bots * TRADES_PER_BOT or
+                timeline.get("nonnegative_response_to_projection_samples") !=
+                    r["valid_nonnegative_lag_samples"] or
+                timeline.get("root_cause_proven") is not False or
+                not isinstance(timeline.get("slowest_fills"), list) or
+                not timeline["slowest_fills"] or
+                not isinstance(stages, dict) or
+                stages.get("root_cause_proven") is not False or
+                not isinstance(stages.get("ranked_stage_p99s"), list)):
+            raise AssertionError("missing or misleading latency tail diagnostics")
         prefixes.add(prefix)
         normalized.append({
             "bots": bots,
@@ -48,6 +61,11 @@ def validate(reports):
             "p99_order_response_to_projection_ms": p99,
             "nonnegative_latency_samples": r["valid_nonnegative_lag_samples"],
             "fully_reconciled": True,
+            "slowest_projected_fills": timeline["slowest_fills"],
+            "callback_observed_after_projection_count":
+                timeline["ack_callbacks_after_projection_count"],
+            "largest_observed_stage_p99s": stages["ranked_stage_p99s"][:5],
+            "performance_root_cause_proven": False,
         })
     return {
         "scope": "two ~10-second paced PG-primary -> Kafka -> independent PG-projection experiments on one disposable runner",

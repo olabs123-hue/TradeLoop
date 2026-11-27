@@ -23,6 +23,7 @@ from bridge.pg_projection import apply_event, install
 from exchangeapp.pg_core import PostgresExchange
 from exchangeapp.pg_outbox import PgOutbox, TOPIC
 from exchangeapp.pg_reconcile import check
+from tests.settlement_tail_diagnostics import slowest_fill_timelines, stage_candidates
 
 DSN = os.environ.get("TRADELOOP_PG_DSN")
 BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP", "localhost:9092")
@@ -424,6 +425,9 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot", use_pool=False,
         **timing,
         **stages,
         "stage_operation_timings_ms": stages_collector.summary(),
+        "slow_fill_timeline_diagnostics": slowest_fill_timelines(
+            commit_times, broker_ack_times, observed_times, pairs, limit=5),
+        "ranked_stage_diagnostics": stage_candidates(stages_collector.summary()),
         "clamped_negative_samples": 0,  # no timing samples are clamped
         "publisher_cursor_before": pending_start,
         **baseline,
