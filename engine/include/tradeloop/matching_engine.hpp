@@ -61,6 +61,9 @@ public:
     // Opt-in bounded cache of removed FIFO list nodes; disabled by default.
     // Call before submitting orders; single-writer engine only.
     void set_order_node_cache_limit(std::size_t max_cached_nodes);
+    // Opt-in reuse of emptied std::map price-level nodes, per side. Off by default.
+    // Limits and vector reserves are set before the timed matching workload.
+    void set_price_level_cache_limit(std::size_t max_cached_levels_per_side);
     SubmitResult submit(const NewOrder& order);
     // Reuse an existing result's trade-vector capacity across submissions.
     // The result is overwritten (including on rejection); do not share it across threads.
@@ -89,12 +92,19 @@ private:
     AskBook asks_;
     Queue recycled_nodes_;
     std::size_t max_cached_nodes_{0};
+    std::size_t max_cached_levels_per_side_{0};
+    std::vector<BidBook::node_type> recycled_bid_levels_;
+    std::vector<AskBook::node_type> recycled_ask_levels_;
     std::unordered_map<OrderId, Location> index_;
     std::unordered_set<OrderId> seen_ids_; // IDs cannot be reused, even after a fill/cancel
     std::uint64_t next_trade_id_{1};
 
     void add_resting(const NewOrder& order, Quantity remainder);
     void recycle_removed_node(Queue& queue, Queue::iterator position);
+    BidBook::iterator bid_level(Price price);
+    AskBook::iterator ask_level(Price price);
+    void recycle_bid_level(BidBook::iterator level);
+    void recycle_ask_level(AskBook::iterator level);
 };
 
 } // namespace tradeloop
