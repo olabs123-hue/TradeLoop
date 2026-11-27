@@ -48,7 +48,7 @@ void operator delete[](void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
 
-static Sample benchmark(std::size_t n, std::uint64_t seed, bool reserve_orders, bool reuse_result, bool recycle_nodes) {
+static Sample benchmark(std::size_t n, std::uint64_t seed, bool reserve_orders, bool reuse_result, bool recycle_nodes, bool recycle_levels) {
     using namespace tradeloop;
     using Clock = std::chrono::steady_clock;
     std::mt19937_64 rng(seed);
@@ -62,6 +62,7 @@ static Sample benchmark(std::size_t n, std::uint64_t seed, bool reserve_orders, 
     MatchingEngine engine;
     if (reserve_orders) engine.reserve_order_capacity(n);
     if (recycle_nodes) engine.set_order_node_cache_limit(1024);
+    if (recycle_levels) engine.set_price_level_cache_limit(128);
     SubmitResult result_buffer;
     if (reuse_result) result_buffer.trades.reserve(64);
     std::vector<double> latency_us;
@@ -104,6 +105,7 @@ int main(int argc, char** argv) {
         bool reserve_orders = false;
         bool reuse_result = false;
         bool recycle_nodes = false;
+        bool recycle_levels = false;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--reserve-orders") {
@@ -112,22 +114,25 @@ int main(int argc, char** argv) {
                 reuse_result = true;
             } else if (arg == "--recycle-nodes") {
                 recycle_nodes = true;
+            } else if (arg == "--recycle-levels") {
+                recycle_levels = true;
             } else if ((arg == "--orders" || arg == "--seed" || arg == "--output") && i + 1 < argc) {
                 const std::string value = argv[++i];
                 if (arg == "--orders") orders = static_cast<std::size_t>(std::stoull(value));
                 else if (arg == "--seed") seed = std::stoull(value);
                 else output = value;
             } else {
-                throw std::invalid_argument("usage: engine_profile [--orders 1..1000000] [--seed N] [--output FILE] [--reserve-orders] [--reuse-result] [--recycle-nodes]");
+                throw std::invalid_argument("usage: engine_profile [--orders 1..1000000] [--seed N] [--output FILE] [--reserve-orders] [--reuse-result] [--recycle-nodes] [--recycle-levels]");
             }
         }
         if (orders < 1 || orders > 1000000)
             throw std::invalid_argument("orders must be between 1 and 1000000");
-        const Sample s = benchmark(orders, seed, reserve_orders, reuse_result, recycle_nodes);
+        const Sample s = benchmark(orders, seed, reserve_orders, reuse_result, recycle_nodes, recycle_levels);
         std::cout << std::fixed << std::setprecision(3)
                   << "orders=" << orders << " seed=" << seed << " reserved=" << (reserve_orders ? "true" : "false")
                   << " reuse_result=" << (reuse_result ? "true" : "false")
                   << " recycle_nodes=" << (recycle_nodes ? "true" : "false")
+                  << " recycle_levels=" << (recycle_levels ? "true" : "false")
                   << " p50_us=" << s.p50_us << " p95_us=" << s.p95_us
                   << " p99_us=" << s.p99_us << " orders_per_sec=" << s.orders_per_sec
                   << " new_calls=" << s.allocations
@@ -147,6 +152,7 @@ int main(int argc, char** argv) {
                  << "  \"reserved_order_capacity\": " << (reserve_orders ? "true" : "false") << ",\n"
                  << "  \"reuse_trade_result\": " << (reuse_result ? "true" : "false") << ",\n"
                  << "  \"recycle_order_nodes\": " << (recycle_nodes ? "true" : "false") << ",\n"
+                 << "  \"recycle_price_levels\": " << (recycle_levels ? "true" : "false") << ",\n"
                  << "  \"trades\": " << s.trades << ",\n"
                  << "  \"p50_us\": " << s.p50_us << ",\n"
                  << "  \"p95_us\": " << s.p95_us << ",\n"
