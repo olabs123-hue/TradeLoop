@@ -13,6 +13,8 @@ on:
       - 'tests/pg_matcher_recovery_repeatability.py'
       - 'tests/test_matcher_recovery_repeatability.py'
       - 'tests/test_matcher_crash_evidence.py'
+      - 'tests/pg_auto_restart_lab.py'
+      - 'tests/test_pg_auto_restart_lab.py'
       - 'tests/pg_consumer_crash.py'
       - 'tests/pg_consumer_recovery_repeatability.py'
       - 'tests/test_consumer_recovery_repeatability.py'
@@ -221,6 +223,20 @@ jobs:
           TRADELOOP_DISPOSABLE_INTEGRATION: '1'
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
         run: python -m tests.pg_container_restart
+      - name: Reject unsafe PostgreSQL controller targets and verify restart policy
+        run: python -m pytest tests/test_pg_auto_restart_lab.py -q
+      - name: Automatically detect and restore killed disposable PostgreSQL three times
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+        run: python -m tests.pg_auto_restart_lab run
+      - name: Preserve auto-controlled PostgreSQL restart evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pg-controller-restart-${{ github.run_id }}
+          path: benchmark-results/postgres-controller-restart.json
+          if-no-files-found: ignore
       - name: Preserve database restart evidence
         if: always()
         uses: actions/upload-artifact@v4
