@@ -169,6 +169,36 @@ void recycled_price_level_tests() {
     assert(engine.bids().empty() && engine.asks().empty());
 }
 
+void recycled_order_index_tests() {
+    MatchingEngine engine;
+    engine.reserve_order_capacity(32);
+    engine.set_order_node_cache_limit(8);
+    engine.set_price_level_cache_limit(8);
+    engine.set_order_index_cache_limit(8);
+    ReferenceBook reference;
+    auto check = [&](const NewOrder& order) {
+        const auto a = engine.submit(order);
+        const auto b = reference.submit(order);
+        assert(a.status == b.status && a.trades == b.trades);
+        assert(a.filled == b.filled && a.resting == b.resting && a.canceled == b.canceled);
+        assert(engine.bids(20) == reference.levels(Side::Buy));
+        assert(engine.asks(20) == reference.levels(Side::Sell));
+    };
+    check({1, Side::Sell, OrderType::Limit, 100, 2});
+    check({2, Side::Sell, OrderType::Limit, 101, 2});
+    assert(engine.cancel(1) == reference.cancel(1));
+    check({3, Side::Buy, OrderType::Limit, 102, 3});
+    assert(engine.cancel(2) == reference.cancel(2));
+    check({4, Side::Buy, OrderType::Limit, 99, 3});
+    assert(engine.cancel(4) == reference.cancel(4));
+    check({5, Side::Sell, OrderType::Limit, 98, 1});
+    check({1, Side::Buy, OrderType::Limit, 100, 1}); // IDs cannot be reused
+    engine.set_order_index_cache_limit(0);
+    check({6, Side::Sell, OrderType::Limit, 120, 1});
+    assert(engine.cancel(6) == reference.cancel(6));
+    assert(engine.resting_order_count() == reference.resting.size());
+}
+
 void bounded_capacity_tests() {
     BoundedMatchingEngine bounded(2, 9);
     SubmitResult out;
@@ -359,6 +389,7 @@ void thousand_randomized_sequences() {
         if (sequence % 2 == 0) actual.reserve_order_capacity(operations_per_sequence);
         if (sequence % 3 == 0) actual.set_order_node_cache_limit(16);
         if (sequence % 4 == 0) actual.set_price_level_cache_limit(8);
+        if (sequence % 5 == 0) actual.set_order_index_cache_limit(16);
         OrderId next_id = 1;
         for (int step = 0; step < operations_per_sequence; ++step) {
             if (next_id > 1 && rng() % 6 == 0) {
@@ -396,6 +427,7 @@ int main() {
     reusable_result_tests();
     recyclable_fifo_tests();
     recycled_price_level_tests();
+    recycled_order_index_tests();
     bounded_capacity_tests();
     bounded_reference_comparison();
     indexed_bounded_tests();
