@@ -13,6 +13,9 @@ on:
       - 'tests/pg_matcher_recovery_repeatability.py'
       - 'tests/test_matcher_recovery_repeatability.py'
       - 'tests/test_matcher_crash_evidence.py'
+      - 'tests/pg_consumer_crash.py'
+      - 'tests/pg_consumer_recovery_repeatability.py'
+      - 'tests/test_consumer_recovery_repeatability.py'
       - 'tests/pg_bot_latency.py'
       - 'tests/pg_replay_matrix.py'
       - 'tests/pg_fresh_topic_replay.py'
@@ -179,6 +182,21 @@ jobs:
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
           KAFKA_BOOTSTRAP: '127.0.0.1:9092'
         run: python -m tests.pg_consumer_crash run
+      - name: Verify strict consumer restart evidence and isolation
+        run: python -m pytest tests/test_consumer_recovery_repeatability.py -q
+      - name: Repeat three independent real Kafka consumer SIGKILL and recovery trials
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+          KAFKA_BOOTSTRAP: '127.0.0.1:9092'
+        run: python -m tests.pg_consumer_recovery_repeatability
+      - name: Preserve repeated Kafka consumer recovery evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pg-consumer-recovery-repeatability-${{ github.run_id }}
+          path: benchmark-results/pg-consumer-recovery-repeatability.json
+          if-no-files-found: ignore
       - name: Preserve consumer crash and deduplication evidence
         if: always()
         uses: actions/upload-artifact@v4
