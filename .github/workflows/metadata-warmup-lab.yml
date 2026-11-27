@@ -1,0 +1,60 @@
+name: TradeLoop Kafka producer metadata warmup A/B lab
+on:
+  pull_request:
+    paths:
+      - 'tests/pg_bot_latency.py'
+      - 'tests/settlement_tail_diagnostics.py'
+      - 'tests/pg_metadata_warmup_comparison.py'
+      - 'tests/test_pg_metadata_warmup_comparison.py'
+      - '.github/workflows/metadata-warmup-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile C++ matcher
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+      - name: Install PostgreSQL and Kafka clients
+        run: python -m pip install -r exchangeapp/requirements.txt
+      - name: Validate metadata warmup and A/B evidence rejection
+        run: python -m pytest tests/test_pg_metadata_warmup_comparison.py tests/test_settlement_tail_diagnostics.py -q
+      - name: Boot fresh disposable PostgreSQL and Redpanda
+        run: docker compose -f compose.full.yml up -d --wait postgres redpanda
+      - name: Verify and create one fresh event topic
+        run: |
+          python - <<'PY'
+          from confluent_kafka.admin import AdminClient, NewTopic
+          from exchangeapp.pg_outbox import TOPIC
+          client=AdminClient({'bootstrap.servers':'127.0.0.1:9092'})
+          future=client.create_topics([NewTopic(TOPIC,1,1)],operation_timeout=20)[TOPIC]
+          future.result(timeout=25)
+          print('PASS fresh disposable event topic',TOPIC)
+          PY
+      - name: Compare cold and metadata-warmed producer across two paced 4-bot cohorts
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+          KAFKA_BOOTSTRAP: '127.0.0.1:9092'
+        run: python -m tests.pg_metadata_warmup_comparison
+      - name: Archive both settlement timelines and experimental limitations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pg-metadata-warmup-${{ github.run_id }}
+          path: benchmark-results/pg-metadata-warmup-comparison.json
+          if-no-files-found: ignore
+      - name: Show failing service logs
+        if: failure()
+        run: docker compose -f compose.full.yml logs --tail 80 postgres redpanda
+      - name: Delete disposable database and broker
+        if: always()
+        run: docker compose -f compose.full.yml down -v
