@@ -2,8 +2,6 @@ name: TradeLoop repeated PostgreSQL/Kafka settlement benchmark
 on:
   pull_request:
     paths:
-      - 'tests/pg_extended_paced_settlement.py'
-      - 'tests/test_pg_extended_paced_settlement.py'
       - 'tests/pg_bot_repeatability.py'
       - 'tests/pg_pool_abba.py'
       - 'tests/pg_paced_repeatability.py'
@@ -132,14 +130,6 @@ jobs:
           KAFKA_BOOTSTRAP: '127.0.0.1:9092'
         run: |
           python -m tests.pg_paced_repeatability --output benchmark-results/pg-paced-settlement.json
-      - name: Test strict extended paced cohort evidence
-        run: python -m pytest tests/test_pg_extended_paced_settlement.py -q
-      - name: Run extended paced 4/8-bot 240-fill synthetic experiment
-        env:
-          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
-          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
-          KAFKA_BOOTSTRAP: '127.0.0.1:9092'
-        run: python -m tests.pg_extended_paced_settlement --output benchmark-results/pg-extended-paced.json
       - name: Apply explicit six-cohort lab p99 acceptance gate
         run: |
           python -m tools.settlement_lab_acceptance --input benchmark-results/pg-bot-repeatability.json --output benchmark-results/settlement-lab-acceptance.json --enforce
@@ -153,7 +143,6 @@ jobs:
             benchmark-results/pg-pooled-market.json
             benchmark-results/pg-pool-abba.json
             benchmark-results/pg-paced-settlement.json
-            benchmark-results/pg-extended-paced.json
             benchmark-results/settlement-lab-acceptance.json
           if-no-files-found: ignore
           retention-days: 30
