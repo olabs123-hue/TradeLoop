@@ -8,6 +8,8 @@ on:
       - 'bridge/**'
       - 'tests/test_postgres_primary.py'
       - 'tests/pg_matcher_child_sigkill.py'
+      - 'tests/pg_bounded_auto_matcher_restarts.py'
+      - 'tests/test_matcher_auto_restart.py'
       - 'tests/pg_matcher_recovery_repeatability.py'
       - 'tests/test_matcher_recovery_repeatability.py'
       - 'tests/test_matcher_crash_evidence.py'
@@ -62,6 +64,20 @@ jobs:
           TRADELOOP_DISPOSABLE_INTEGRATION: '1'
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
         run: python -m tests.pg_matcher_child_sigkill
+      - name: Verify bounded automatic matcher retry policy and failure boundaries
+        run: python -m pytest tests/test_matcher_auto_restart.py -q
+      - name: Kill real preallocated matcher and verify automatic restart inside PG transaction
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+        run: python -m tests.pg_bounded_auto_matcher_restarts
+      - name: Preserve bounded matcher PG crash restart evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bounded-matcher-pg-auto-restart-${{ github.run_id }}
+          path: benchmark-results/pg-bounded-auto-matcher-restarts.json
+          if-no-files-found: ignore
       - name: Verify three same-boundary real matcher crash and manual retry cycles
         env:
           TRADELOOP_DISPOSABLE_INTEGRATION: '1'
