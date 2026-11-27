@@ -199,6 +199,46 @@ void recycled_order_index_tests() {
     assert(engine.resting_order_count() == reference.resting.size());
 }
 
+// Exercise both halves of the resting-order index cache after maker fills.
+void symmetric_order_index_reuse_tests() {
+    MatchingEngine actual;
+    ReferenceBook reference;
+    actual.reserve_order_capacity(64);
+    actual.set_order_node_cache_limit(16);
+    actual.set_price_level_cache_limit(16);
+    actual.set_order_index_cache_limit(16);
+    const auto submit = [&](const NewOrder& x) {
+        const auto got = actual.submit(x);
+        const auto expected = reference.submit(x);
+        assert(got.status == expected.status);
+        assert(got.trades == expected.trades);
+        assert(got.filled == expected.filled);
+        assert(got.resting == expected.resting);
+        assert(got.canceled == expected.canceled);
+        assert(actual.bids(30) == reference.levels(Side::Buy));
+        assert(actual.asks(30) == reference.levels(Side::Sell));
+        assert(actual.resting_order_count() == reference.resting.size());
+    };
+
+    // Repeated sellers rest and are removed by buying takers.
+    for (OrderId i = 1; i <= 12; ++i) {
+        submit({i, Side::Sell, OrderType::Limit, 100, 1});
+        submit({i + 100, Side::Buy, OrderType::Limit, 100, 1});
+    }
+    // Repeated buyers rest and are removed by selling takers.
+    for (OrderId i = 13; i <= 24; ++i) {
+        submit({i, Side::Buy, OrderType::Limit, 99, 1});
+        submit({i + 100, Side::Sell, OrderType::Limit, 99, 1});
+    }
+    assert(actual.resting_order_count() == 0);
+    // Verify a fully recycled node cannot resurrect an old, permanently used ID.
+    submit({1, Side::Sell, OrderType::Limit, 100, 1});
+    actual.set_order_index_cache_limit(0);
+    submit({300, Side::Sell, OrderType::Limit, 105, 3});
+    assert(actual.cancel(300) == reference.cancel(300));
+    assert(actual.resting_order_count() == 0);
+}
+
 void bounded_capacity_tests() {
     BoundedMatchingEngine bounded(2, 9);
     SubmitResult out;
@@ -428,6 +468,7 @@ int main() {
     recyclable_fifo_tests();
     recycled_price_level_tests();
     recycled_order_index_tests();
+    symmetric_order_index_reuse_tests();
     bounded_capacity_tests();
     bounded_reference_comparison();
     indexed_bounded_tests();
