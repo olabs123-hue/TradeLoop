@@ -137,6 +137,38 @@ void recyclable_fifo_tests() {
     assert(engine.resting_order_count() == 0);
 }
 
+// A detached empty price level may be reused at another price without
+// changing price-time ordering or leaving stale resting orders.
+void recycled_price_level_tests() {
+    MatchingEngine engine;
+    engine.set_price_level_cache_limit(2);
+    engine.reserve_order_capacity(50);
+    engine.set_order_node_cache_limit(4);
+    ReferenceBook oracle;
+    auto check = [&](const NewOrder& order) {
+        auto a = engine.submit(order);
+        auto b = oracle.submit(order);
+        assert(a.status == b.status && a.trades == b.trades);
+        assert(a.filled == b.filled && a.resting == b.resting && a.canceled == b.canceled);
+        assert(engine.bids(20) == oracle.levels(Side::Buy));
+        assert(engine.asks(20) == oracle.levels(Side::Sell));
+    };
+    check({1, Side::Sell, OrderType::Limit, 100, 1});
+    check({2, Side::Sell, OrderType::Limit, 102, 1});
+    assert(engine.cancel(1) == oracle.cancel(1));
+    assert(engine.cancel(2) == oracle.cancel(2));
+    check({3, Side::Sell, OrderType::Limit, 98, 2});
+    check({4, Side::Sell, OrderType::Limit, 99, 1});
+    check({5, Side::Buy, OrderType::Limit, 100, 3});
+    assert(engine.resting_order_count() == 0);
+    check({6, Side::Buy, OrderType::Limit, 90, 3});
+    assert(engine.cancel(6) == oracle.cancel(6));
+    engine.set_price_level_cache_limit(0); // releasing cached nodes must be safe
+    check({7, Side::Buy, OrderType::Limit, 110, 2});
+    assert(engine.cancel(7) == oracle.cancel(7));
+    assert(engine.bids().empty() && engine.asks().empty());
+}
+
 void bounded_capacity_tests() {
     BoundedMatchingEngine bounded(2, 9);
     SubmitResult out;
@@ -322,6 +354,7 @@ void thousand_randomized_sequences() {
         ReferenceBook oracle;
         if (sequence % 2 == 0) actual.reserve_order_capacity(operations_per_sequence);
         if (sequence % 3 == 0) actual.set_order_node_cache_limit(16);
+        if (sequence % 4 == 0) actual.set_price_level_cache_limit(8);
         OrderId next_id = 1;
         for (int step = 0; step < operations_per_sequence; ++step) {
             if (next_id > 1 && rng() % 6 == 0) {
@@ -358,6 +391,7 @@ int main() {
     explicit_tests();
     reusable_result_tests();
     recyclable_fifo_tests();
+    recycled_price_level_tests();
     bounded_capacity_tests();
     bounded_reference_comparison();
     indexed_bounded_tests();

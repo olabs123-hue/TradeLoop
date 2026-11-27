@@ -40,6 +40,7 @@ jobs:
           ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --output artifacts/engine-profile-reserved.json
           ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --reuse-result --output artifacts/engine-profile-reused-result.json
           ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --reuse-result --recycle-nodes --output artifacts/engine-profile-recycled-nodes.json
+          ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --reuse-result --recycle-nodes --recycle-levels --output artifacts/engine-profile-recycled-levels.json
       - name: Validate default engine versus optimized allocation evidence
         run: |
           python -m pip install pytest==8.3.4

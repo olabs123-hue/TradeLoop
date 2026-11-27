@@ -13,6 +13,7 @@ def fixture(tmp_path):
             "reserved_order_capacity": flags[0],
             "reuse_trade_result": flags[1],
             "recycle_order_nodes": flags[2],
+            "recycle_price_levels": flags[3],
             "p50_us": 1.0, "p95_us": 1.5, "p99_us": 2.0, "max_us": 3.0,
             "orders_per_sec": 500000.0,
             "operator_new_calls": 10 if name == "default" else 1,
