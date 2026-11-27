@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import math
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .pg_reconcile import check
@@ -26,7 +29,9 @@ FIELDS = {
 }
 
 
-def format_metrics(report: dict, kafka_lag: int | None = None) -> str:
+def format_metrics(report: dict, kafka_lag: int | None = None, *,
+                   scrape_duration_seconds: float | None = None,
+                   scrape_errors_total: int | None = None) -> str:
     lines = [
         "# HELP tradeloop_pg_reconcile_up Last reconciliation query succeeded",
         "# TYPE tradeloop_pg_reconcile_up gauge",
@@ -50,28 +55,65 @@ def format_metrics(report: dict, kafka_lag: int | None = None) -> str:
             "# TYPE tradeloop_kafka_projection_offset_lag gauge",
             "tradeloop_kafka_projection_offset_lag " + str(kafka_lag),
         ])
+    if scrape_duration_seconds is not None:
+        if (type(scrape_duration_seconds) not in (int, float) or
+                not math.isfinite(scrape_duration_seconds) or scrape_duration_seconds < 0):
+            raise ValueError("invalid scrape duration")
+        lines.extend([
+            "# HELP tradeloop_pg_metrics_scrape_duration_seconds Last completed local exporter scrape duration",
+            "# TYPE tradeloop_pg_metrics_scrape_duration_seconds gauge",
+            "tradeloop_pg_metrics_scrape_duration_seconds " + format(scrape_duration_seconds, ".6f"),
+        ])
+    if scrape_errors_total is not None:
+        if type(scrape_errors_total) is not int or scrape_errors_total < 0:
+            raise ValueError("invalid scrape error counter")
+        lines.extend([
+            "# HELP tradeloop_pg_metrics_scrape_errors_total Failed local exporter scrapes since process start",
+            "# TYPE tradeloop_pg_metrics_scrape_errors_total counter",
+            "tradeloop_pg_metrics_scrape_errors_total " + str(scrape_errors_total),
+        ])
     return "\n".join(lines) + "\n"
 
 
 def handler(dsn: str, schema: str, kafka_bootstrap: str = "", kafka_group: str = ""):
+    counter_lock = threading.Lock()
+    scrape_errors = 0
+
     class ReconciliationHandler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path != "/metrics":
                 self.send_error(404)
                 return
+            nonlocal scrape_errors
+            started = time.perf_counter()
             try:
                 offset_lag = None
                 if kafka_bootstrap:
                     from .kafka_lag import read_group_lag
                     offset_lag = read_group_lag(kafka_bootstrap, kafka_group, "tradeloop.pgprimary.v1")
-                body = format_metrics(check(dsn, schema), offset_lag).encode("utf-8")
+                report = check(dsn, schema)
+                elapsed = time.perf_counter() - started
+                with counter_lock:
+                    errors = scrape_errors
+                body = format_metrics(report, offset_lag,
+                    scrape_duration_seconds=elapsed, scrape_errors_total=errors).encode("utf-8")
                 status = 200
             except Exception:
                 # No credentials/exception details disclosed to HTTP clients.
+                with counter_lock:
+                    scrape_errors += 1
+                    errors = scrape_errors
+                elapsed = time.perf_counter() - started
                 body = (
                     "# HELP tradeloop_pg_reconcile_up Last reconciliation query succeeded\n"
                     "# TYPE tradeloop_pg_reconcile_up gauge\n"
                     "tradeloop_pg_reconcile_up 0\n"
+                    "# HELP tradeloop_pg_metrics_scrape_duration_seconds Last completed local exporter scrape duration\n"
+                    "# TYPE tradeloop_pg_metrics_scrape_duration_seconds gauge\n"
+                    "tradeloop_pg_metrics_scrape_duration_seconds " + format(elapsed, ".6f") + "\n"
+                    "# HELP tradeloop_pg_metrics_scrape_errors_total Failed local exporter scrapes since process start\n"
+                    "# TYPE tradeloop_pg_metrics_scrape_errors_total counter\n"
+                    "tradeloop_pg_metrics_scrape_errors_total " + str(errors) + "\n"
                 ).encode("utf-8")
                 status = 503
             self.send_response(status)
