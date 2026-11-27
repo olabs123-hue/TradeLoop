@@ -5,6 +5,8 @@ on:
       - 'engine/**'
       - 'tools/bounded_matching_session.cpp'
       - 'benchmarks/**'
+      - 'tools/default_matcher_evidence.py'
+      - 'tests/test_default_matcher_evidence.py'
       - 'tests/engine_tests.cpp'
       - 'CMakeLists.txt'
       - '.github/workflows/engine-profile.yml'
@@ -38,6 +40,11 @@ jobs:
           ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --output artifacts/engine-profile-reserved.json
           ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --reuse-result --output artifacts/engine-profile-reused-result.json
           ./build/engine_profile --orders 100000 --seed 4321 --reserve-orders --reuse-result --recycle-nodes --output artifacts/engine-profile-recycled-nodes.json
+      - name: Validate default engine versus optimized allocation evidence
+        run: |
+          python -m pip install pytest==8.3.4
+          python -m pytest tests/test_default_matcher_evidence.py -q
+          python -m tools.default_matcher_evidence --folder artifacts --output artifacts/default-matcher-evidence.json
       - name: Verify bounded engine hot-path allocations
         run: ./build/bounded_profile
       - name: Verify bounded mixed order and cancellation allocations
@@ -53,5 +60,6 @@ jobs:
           name: engine-profile-${{ github.run_id }}
           path: |
             artifacts/engine-profile*.json
+            artifacts/default-matcher-evidence.json
             artifacts/bounded-session-profile.json
           if-no-files-found: ignore
