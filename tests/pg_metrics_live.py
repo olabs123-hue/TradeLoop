@@ -48,16 +48,20 @@ def scrape_round(schema: str, n: int) -> dict:
                 if not line or line.startswith("#"):
                     continue
                 name, value = line.split(" ", 1)
-                measurements[name] = int(value)
+                measurements[name] = float(value) if name.endswith("_seconds") else int(value)
             if (measurements.get("tradeloop_pg_reconcile_up") != 1 or
                 measurements.get("tradeloop_pg_reconcile_ok") != 1 or
-                any(measurements.get(name) != 0 for name in REQUIRED_ZERO)):
+                any(measurements.get(name) != 0 for name in REQUIRED_ZERO) or
+                measurements.get("tradeloop_pg_metrics_scrape_errors_total") != 0 or
+                measurements.get("tradeloop_pg_metrics_scrape_duration_seconds", -1) < 0):
                 raise AssertionError("live reconciliation is not healthy: " + str(measurements))
             samples.append({
                 "up": measurements["tradeloop_pg_reconcile_up"],
                 "reconcile_ok": measurements["tradeloop_pg_reconcile_ok"],
                 "missing_fills": measurements["tradeloop_pg_reconcile_missing_fill_ids"],
                 "invalid_ledger_fills": measurements["tradeloop_pg_reconcile_invalid_ledger_fills"],
+                "scrape_seconds": measurements["tradeloop_pg_metrics_scrape_duration_seconds"],
+                "scrape_errors": measurements["tradeloop_pg_metrics_scrape_errors_total"],
             })
             time.sleep(.1)
         try:
@@ -84,7 +88,10 @@ def check_unhealthy_schema():
         try:
             request(endpoint)
         except urllib.error.HTTPError as error:
-            if error.code != 503 or "tradeloop_pg_reconcile_up 0" not in error.read().decode():
+            body = error.read().decode()
+            if (error.code != 503 or "tradeloop_pg_reconcile_up 0" not in body or
+                    "tradeloop_pg_metrics_scrape_errors_total 1" not in body or
+                    "tradeloop_pg_metrics_scrape_duration_seconds " not in body):
                 raise
         else:
             raise AssertionError("unavailable projection incorrectly reported healthy")
