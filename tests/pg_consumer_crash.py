@@ -77,7 +77,7 @@ def run(suffix=""):
         raise ValueError("alphanumeric suffix required")
     if len(suffix) > 8:
         raise ValueError("suffix too long")
-    schema = SCHEMA + ("_" + suffix if suffix else "")
+    schema = SCHEMA + ("_" + suffix.lower() if suffix else "")
     group = GROUP + ("-" + suffix if suffix else "")
     buyer, seller = "KillConsumerBuyer" + suffix, "KillConsumerSeller" + suffix
     x = PostgresExchange(DSN, MATCHER)
