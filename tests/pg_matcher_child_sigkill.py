@@ -65,6 +65,8 @@ def run():
         )
         wrapper.chmod(0o700)
         dying = PostgresExchange(isolated_dsn, str(wrapper))
+        # Common timing boundary: start of the failed request, not SIGKILL instant.
+        failed_request_started = time.monotonic()
         try:
             dying.place("KillMatcherBuyer", "retry-after-engine-kill", "buy", 101, 1)
         except TradingError as exc:
@@ -86,8 +88,11 @@ def run():
         raise AssertionError("healthy C++ matcher retry failed accounting/replay")
     if len(exchange.state()["fills"]) != before_fills + 1:
         raise AssertionError("duplicate settlement after matcher process death")
+    request_to_verified_retry = round(time.monotonic() - failed_request_started, 3)
     return {
         "scope": "real compiled C++ matcher child SIGKILL before input completed; explicit local retry",
+        "failed_request_start_to_verified_retry_seconds": request_to_verified_retry,
+        "crash_detection_to_verified_recovery_proven": False,
         "matcher_child_sigkill_confirmed": True,
         "failure_transaction_rolled_back": True,
         "state_hash_unchanged_after_failure": True,

@@ -8,6 +8,8 @@ on:
       - 'bridge/**'
       - 'tests/test_postgres_primary.py'
       - 'tests/pg_matcher_child_sigkill.py'
+      - 'tests/pg_matcher_recovery_repeatability.py'
+      - 'tests/test_matcher_recovery_repeatability.py'
       - 'tests/test_matcher_crash_evidence.py'
       - 'tests/pg_bot_latency.py'
       - 'tests/pg_replay_matrix.py'
@@ -60,6 +62,20 @@ jobs:
           TRADELOOP_DISPOSABLE_INTEGRATION: '1'
           TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
         run: python -m tests.pg_matcher_child_sigkill
+      - name: Verify three same-boundary real matcher crash and manual retry cycles
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+        run: python -m tests.pg_matcher_recovery_repeatability --rounds 3
+      - name: Test strict matcher recovery evidence boundaries
+        run: python -m pytest tests/test_matcher_recovery_repeatability.py -q
+      - name: Preserve matcher crash-to-verified-manual-retry timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradeloop-matcher-recovery-repeatability-${{ github.run_id }}
+          path: benchmark-results/pg-matcher-recovery-repeatability.json
+          if-no-files-found: ignore
       - name: Verify matcher-child fault evidence is fail-closed
         run: python -m pytest tests/test_matcher_crash_evidence.py -q
       - name: Prepare committed orders for broker-outage drill
