@@ -129,7 +129,7 @@ def run(suffix=""):
     target_redelivered = False
     try:
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("SET search_path TO " + SCHEMA)
+            conn.execute("SET search_path TO " + schema)
             until = time.monotonic() + 65
             while time.monotonic() < until:
                 existing = {row[0] for row in conn.execute(
