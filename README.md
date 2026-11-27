@@ -1,21 +1,12 @@
-> **Verified local portfolio status — 26 November 2026:** Real CI validated **720/720 paced fictional fills**, an additional **256/256 ABBA/BAAB pooled/unpooled fills**, **9 separate synthetic fault drills** including actual compiled C++ matcher-child SIGKILL, and **25/25 deterministic event-state replays**. Prometheus/Grafana and alert rules are tested **locally**, with recurring GitHub Actions checks. **No public trading backend, production p99 SLO, uniform automatic RTO or 24/7 hosted monitoring is claimed.** [Read the full claim-by-claim evidence and CV-safe description](docs/VERIFIED_PORTFOLIO_RELEASE.md). The separate Render read-only static preview has **not successfully deployed**.
+# TradeLoop — Trading & Settlement Simulator
 
-> **New opt-in local settlement mode:** [transaction-fenced persistent C++ matcher](docs/FENCED_MATCHER.md) processes fictional orders within SQLite's serialized writer transaction. In a paired 40-trade CI experiment, median local settlement took **149.115 ms** versus **254.048 ms** with fresh-process replay (**1.704×**). This is not PostgreSQL/Kafka or network throughput; default services remain unchanged. Public deployment is **not approved**.
+**Status:** A local fictional-money engineering simulator, **not** a production exchange or publicly deployed trading service. The default integrated demo uses SQLite; an opt-in PostgreSQL-authoritative experiment adds Kafka event publishing and an independently reconciled PostgreSQL projection. These configurations should not be confused with a single live production system.
 
-> **Experimental warm matching worker:** [persistent C++ mirror](docs/PERSISTENT_MATCHER.md) safely tracks only committed SQLite commands. [Paired CI benchmark](https://github.com/olabs123-hue/TradeLoop/actions/runs/45848906758) measured **4.614x faster matching/IPC processing** than restarting the engine for each of 120 commands. This is **not a full-platform throughput gain**; the worker is not authoritative.
+**Verified in disposable CI (26 November 2026):** 720/720 reconciled paced synthetic fills across six 4/8-bot cohorts (19.583–23.447 ms per-cohort order-response-to-projection p99 in **one** run); nine distinct synthetic fault-injection trials with no ledger imbalance; 25/25 committed-event state reconstructions with identical hashes. The separate bounded C++ matcher achieved 2.214 µs matching-only p99 and approximately 583K matching-only submissions/s in a restricted benchmark with zero intercepted allocations in its tested workload. **None of these is a sustained production SLO or a measurement of the default end-to-end engine.**
 
-> **Matcher response optimisation:** [paired A/B benchmark](https://github.com/olabs123-hue/TradeLoop/actions/runs/45847822409) measured **99.71% less JSON output** and **2.220 → 1.593 ms median subprocess duration** for 500 replay commands, with identical final matching results. This does **not** establish higher full-platform trade throughput.
+**Still outstanding:** Zero-allocation verification for the default matcher, reconstruction from a fresh Kafka topic, continuously hosted monitoring, and a successfully deployed read-only static preview. Recovery experiments have different timing boundaries, so no single automatic recovery time can be claimed. The Render preview has not successfully deployed; do not advertise its URL as a working service.
 
-> **New verification:** [repeatable local trading benchmark](https://github.com/olabs123-hue/TradeLoop/actions/runs/45846642982) with downloadable JSON results, [deployment port exposure gate](https://github.com/olabs123-hue/TradeLoop/actions/runs/45846944461), and WebSocket logout revocation. Benchmark is **sequential SQLite demo**, not full Kafka/PostgreSQL latency. Public deployment remains **not approved**.
-
-> **Lab-only guarded PostgreSQL failover:** [automated promotion after verified Docker fencing](.github/workflows/postgres-failover.yml) passed in CI. This does **not** establish production HA, quorum fencing, RTO/RPO or a safe public deployment. See [release readiness](docs/RELEASE_READINESS.md).
-
-> **PostgreSQL recovery lab:** The optional [primary/standby promotion and logical restore workflow](.github/workflows/postgres-failover.yml) passed. This is a **manually controlled failover simulation** with a separate backup/restore check, **not** automatic HA or approval for public deployment. See [release readiness](docs/RELEASE_READINESS.md).
-
-> **New test:** [three-broker Kafka failover](.github/workflows/quorum.yml) independently verifies leader election and 30/30 acknowledged events after killing one broker. PostgreSQL service/database HA and secure public deployment remain outstanding.
-
-
-> **Engineering status:** See [release-readiness audit](docs/RELEASE_READINESS.md) for tested components, PostgreSQL-primary setup, architecture and remaining public-deployment blockers.
+See [verified experiments, source runs and limitations](docs/VERIFIED_PORTFOLIO_RELEASE.md), [release-readiness audit](docs/RELEASE_READINESS.md), and [six-phase acceptance evidence](docs/PHASE_ACCEPTANCE.md).
 
 # TradeLoop — Trading & Settlement Simulator
 
@@ -90,7 +81,7 @@ docker compose -f compose.full.yml up --build -d
 
 Do not publish a running instance while it is unauthenticated. This is a learning/demo system, not an exchange, custody service or secure production application.
 
-[CV evidence and supported claims](docs/CV_EVIDENCE.md) — measurements, their scope and what is not justified yet.
+[Historical measurements and limitations](docs/CV_EVIDENCE.md) — experiment history, with newer results in the verified evidence summary.
 
 The terminal includes a sandboxed **Test isolated SIGKILL recovery** control that runs actual child-process kills in a temporary database. It never modifies the main demo accounts and does not emulate Kafka/Postgres outages.
 
