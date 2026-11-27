@@ -119,7 +119,7 @@ void MatchingEngine::add_resting(const NewOrder& order, Quantity remainder) {
             queue.splice(queue.end(), recycled_nodes_, recycled_nodes_.begin());
             queue.back() = {order.id, remainder};
         }
-        index_.emplace(order.id, Location{order.side, order.price, std::prev(queue.end())});
+        add_index(order.id, Location{order.side, order.price, std::prev(queue.end())});
     }
 }
 
@@ -180,7 +180,7 @@ void MatchingEngine::submit_into(const NewOrder& order, SubmitResult& result) {
             remaining -= matched;
             maker.remaining -= matched;
             if (maker.remaining == 0) {
-                index_.erase(maker.id);
+                remove_index(maker.id);
                 recycle_removed_node(queue, queue.begin());
                 if (queue.empty()) recycle_bid_level(best);
             }
