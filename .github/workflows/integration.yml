@@ -23,6 +23,8 @@ on:
       - 'tests/pg_fresh_topic_replay.py'
       - 'tests/test_fresh_topic_replay.py'
       - 'tests/pg_metrics_live.py'
+      - 'monitoring/reconciliation_watchdog.py'
+      - 'tests/test_reconciliation_watchdog.py'
       - 'tests/test_pg_bot_timing.py'
       - 'tools/cv_acceptance_report.py'
       - 'tests/test_kafka_postgres_live.py'
@@ -161,6 +163,8 @@ jobs:
           name: pg-fresh-topic-replay-${{ github.run_id }}
           path: benchmark-results/pg-fresh-topic-replay.json
           if-no-files-found: ignore
+      - name: Verify fail-closed local accounting alerts and recovery unit tests
+        run: python -m pytest tests/test_reconciliation_watchdog.py tests/test_pg_metrics.py -q
       - name: Verify repeated live loopback reconciliation metrics and error detection
         env:
           TRADELOOP_DISPOSABLE_INTEGRATION: '1'
