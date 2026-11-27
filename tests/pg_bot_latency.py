@@ -205,6 +205,20 @@ class ObservedProducer:
                 )
 
 
+def warm_producer_topic_metadata(producer, topic, timeout=10):
+    """Force the disposable Kafka producer to resolve topic metadata pre-timing.
+
+    Does not publish a synthetic event, reset offsets, change accounting, or
+    prove the broker has durably persisted an event. Used only in opt-in A/B.
+    """
+    started = time.perf_counter()
+    metadata = producer.list_topics(topic=topic, timeout=timeout)
+    info = metadata.topics.get(topic)
+    if info is None or info.error is not None or not info.partitions:
+        raise RuntimeError("Kafka producer metadata did not confirm topic")
+    return round(time.perf_counter() - started, 6)
+
+
 def wait_for_reconciled_baseline(check_fn, pending_fn, get_errors,
                                  timeout=90, poll_seconds=.05):
     """Catch up old topic history BEFORE starting any timed bot trades.
@@ -233,11 +247,13 @@ def wait_for_reconciled_baseline(check_fn, pending_fn, get_errors,
     raise TimeoutError("projection did not reconcile preexisting events before bot start")
 
 
-def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot", use_pool=False, pace_ms=0):
+def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot", use_pool=False, pace_ms=0, warm_metadata=False):
     if not DSN:
         raise RuntimeError("requires TRADELOOP_PG_DSN for disposable integration database")
     if os.environ.get("TRADELOOP_DISPOSABLE_INTEGRATION") != "1":
         raise RuntimeError("refusing destructive schema setup outside disposable CI")
+    if type(warm_metadata) is not bool:
+        raise ValueError("warm_metadata must be boolean")
     if not bot_prefix.isascii() or not bot_prefix.isalnum() or len(bot_prefix) > 16:
         raise ValueError("bot prefix must be short ASCII letters/digits")
     if not 1 <= bots <= 8 or not 1 <= trades_per_bot <= 20:
@@ -373,6 +389,13 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot", use_pool=False,
             lambda: list(errors),
             timeout=min(timeout, 90),
         )
+        # Optional metadata-only warmup takes place AFTER historical replay but
+        # BEFORE the active order timing window. It does not modify the outbox.
+        metadata_warmup_seconds = None
+        if warm_metadata:
+            metadata_warmup_seconds = warm_producer_topic_metadata(
+                producer.producer, TOPIC
+            )
         # Only measure the active cohort; discard cold historical replay
         # timings from the same publisher and projection worker threads.
         stages_collector.reset()
@@ -420,6 +443,8 @@ def run(bots=4, trades_per_bot=8, timeout=120, bot_prefix="Bot", use_pool=False,
         "bot_prefix": bot_prefix,
         "market_connection_pool_enabled": use_pool,
         "paced_workload_interval_ms_per_bot": pace_ms,
+        "producer_metadata_warmed_before_timing": warm_metadata,
+        "producer_metadata_warmup_seconds": metadata_warmup_seconds,
         "order_submission_completed_seconds": order_submission_completed_seconds,
         "fills_observed": len(pairs),
         **timing,
@@ -443,9 +468,10 @@ def main():
     parser.add_argument("--output", default="bot-lag-report.json")
     parser.add_argument("--bot-prefix", default="Bot")
     parser.add_argument("--pool", action="store_true", help="reuse PG connections in opt-in fictional bot benchmark")
+    parser.add_argument("--warm-metadata", action="store_true", help="resolve Kafka producer topic metadata before timed bot orders")
     parser.add_argument("--pace-ms", type=float, default=0.0, help="minimum target interval between trade starts per bot, 0-1000 ms")
     args = parser.parse_args()
-    result = run(args.bots, args.trades_per_bot, bot_prefix=args.bot_prefix, use_pool=args.pool, pace_ms=args.pace_ms)
+    result = run(args.bots, args.trades_per_bot, bot_prefix=args.bot_prefix, use_pool=args.pool, pace_ms=args.pace_ms, warm_metadata=args.warm_metadata)
     Path(args.output).write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     print(json.dumps(result, indent=2, sort_keys=True))
 
