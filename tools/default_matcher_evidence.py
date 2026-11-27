@@ -1,4 +1,4 @@
-"""Validate five directly comparable default-engine allocation benchmarks.
+"""Validate six directly comparable default-engine allocation benchmarks.
 
 These are MatchingEngine::submit experiments, not the FastAPI/PG/Kafka pipeline.
 Do not infer zero allocation from a separate bounded matcher or opt-in flags.
@@ -11,14 +11,15 @@ import math
 from pathlib import Path
 
 INPUTS = (
-    ("default", "engine-profile.json", (False, False, False, False)),
-    ("reserved", "engine-profile-reserved.json", (True, False, False, False)),
-    ("reused_result", "engine-profile-reused-result.json", (True, True, False, False)),
-    ("recycled_nodes", "engine-profile-recycled-nodes.json", (True, True, True, False)),
-    ("recycled_levels", "engine-profile-recycled-levels.json", (True, True, True, True)),
+    ("default", "engine-profile.json", (False, False, False, False, False)),
+    ("reserved", "engine-profile-reserved.json", (True, False, False, False, False)),
+    ("reused_result", "engine-profile-reused-result.json", (True, True, False, False, False)),
+    ("recycled_nodes", "engine-profile-recycled-nodes.json", (True, True, True, False, False)),
+    ("recycled_levels", "engine-profile-recycled-levels.json", (True, True, True, True, False)),
+    ("recycled_index", "engine-profile-recycled-index.json", (True, True, True, True, True)),
 )
 METRICS = ("p50_us", "p95_us", "p99_us", "max_us", "orders_per_sec")
-FLAGS = ("reserved_order_capacity", "reuse_trade_result", "recycle_order_nodes", "recycle_price_levels")
+FLAGS = ("reserved_order_capacity", "reuse_trade_result", "recycle_order_nodes", "recycle_price_levels", "recycle_order_index")
 
 
 class EvidenceError(ValueError):
@@ -68,7 +69,7 @@ def report(folder: Path) -> dict:
     return {
         "workload_orders": expected_identity[0],
         "workload_seed": expected_identity[1],
-        "scope": "default C++17 MatchingEngine submit and four opt-in variants, engine-only",
+        "scope": "default C++17 MatchingEngine submit and five opt-in variants, engine-only",
         "default_engine_zero_intercepted_allocations_proven_in_this_run":
             results["default"]["measured_zero_intercepted_allocations"],
         "production_zero_allocations_proven": False,
