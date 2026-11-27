@@ -47,11 +47,11 @@ def consume(group):
     return c
 
 
-def child(target):
+def child(target, group=GROUP, schema=SCHEMA):
     require_disposable()
-    consumer = consume(GROUP)
+    consumer = consume(group)
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("SET search_path TO " + SCHEMA)
+        conn.execute("SET search_path TO " + schema)
         until = time.monotonic() + 90
         while time.monotonic() < until:
             msg = consumer.poll(.4)
@@ -70,21 +70,29 @@ def child(target):
     raise TimeoutError("target FillSettled event not consumed")
 
 
-def run():
+def run(suffix=""):
     require_disposable()
+    # Only generated, bounded alphanumeric names reach identifiers.
+    if not suffix.isalnum() and suffix:
+        raise ValueError("alphanumeric suffix required")
+    if len(suffix) > 8:
+        raise ValueError("suffix too long")
+    schema = SCHEMA + ("_" + suffix if suffix else "")
+    group = GROUP + ("-" + suffix if suffix else "")
+    buyer, seller = "KillConsumerBuyer" + suffix, "KillConsumerSeller" + suffix
     x = PostgresExchange(DSN, MATCHER)
-    x.seed("KillConsumerBuyer", 1000, 0)
-    x.seed("KillConsumerSeller", 0, 2)
-    x.place("KillConsumerSeller", "sell", "sell", 100, 2)
-    settled = x.place("KillConsumerBuyer", "buy", "buy", 101, 1)["fills"]
+    x.seed(buyer, 1000, 0)
+    x.seed(seller, 0, 2)
+    x.place(seller, "sell", "sell", 100, 2)
+    settled = x.place(buyer, "buy", "buy", 101, 1)["fills"]
     if len(settled) != 1:
         raise AssertionError("must create exactly one target fill")
     target = "fill:" + str(settled[0]["id"])
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE")
-        conn.execute("CREATE SCHEMA " + SCHEMA)
-        conn.execute("SET search_path TO " + SCHEMA)
+        conn.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE")
+        conn.execute("CREATE SCHEMA " + schema)
+        conn.execute("SET search_path TO " + schema)
         install(conn)
 
     publisher = Producer({"bootstrap.servers":BOOTSTRAP,
@@ -95,13 +103,14 @@ def run():
 
     started = time.monotonic_ns()
     proc = subprocess.run([sys.executable, "-m", "tests.pg_consumer_crash",
-                           "child", "--target", target], timeout=110)
+                           "child", "--target", target, "--schema", schema,
+                           "--group", group], timeout=110)
     if proc.returncode != -9:
         raise AssertionError("consumer did not die after PG commit: " + str(proc.returncode))
     killed_at = time.monotonic_ns()
 
     with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("SET search_path TO " + SCHEMA)
+        conn.execute("SET search_path TO " + schema)
         row = conn.execute("SELECT stable_id FROM processed_events WHERE stable_id=%s",
                            (target,)).fetchone()
         if not row:
@@ -115,7 +124,7 @@ def run():
     with x.tx() as tx:
         all_ids = {row["stable_id"] for row in
                    x.rows(tx, "SELECT stable_id FROM events ORDER BY id")}
-    consumer = consume(GROUP)
+    consumer = consume(group)
     duplicates = 0
     target_redelivered = False
     try:
@@ -148,11 +157,14 @@ def run():
     finally:
         consumer.close()
 
-    reconciliation = check(DSN, SCHEMA)
+    reconciliation = check(DSN, schema)
     if not reconciliation["ok"]:
         raise AssertionError("post-crash PG reconciliation failed: " + str(reconciliation))
     return {
         "scope":"one disposable Kafka consumer SIGKILL after PG commit and before offset commit",
+        "consumer_group": group,
+        "projection_schema": schema,
+        "child_kill_to_full_reconciliation_seconds": round((time.monotonic_ns() - killed_at) / 1e9, 6),
         "target_fill":target,
         "actual_sigkill":True,
         "ledger_postings_per_fill":4,
@@ -170,9 +182,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("run","child"))
     parser.add_argument("--target",default="")
+    parser.add_argument("--schema",default=SCHEMA)
+    parser.add_argument("--group",default=GROUP)
     args = parser.parse_args()
     if args.mode == "child":
-        child(args.target)
+        child(args.target, args.group, args.schema)
     else:
         report = run()
         output = Path("benchmark-results/consumer-kill.json")
