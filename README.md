@@ -16,7 +16,9 @@ This repository combines a C++17 price-time-priority matching engine, POSIX dura
 
 ## Bounded default matcher (review candidate)
 
-This branch proposes a **default one-symbol SIM bounded matcher**, replacing the dynamic `matching_session` as the local demonstration default. The session has a configured band no wider than 4096 positive price ticks, 512 resting slots, order IDs 1..100000, and an explicit maximum command history; orders outside these limits are rejected instead of silently falling back. Existing books may not change the persisted price band.
+This branch proposes a **default one-symbol SIM bounded matcher**, replacing the dynamic `matching_session` as the local demonstration default. The default SIM book has a configured band no wider than 4096 positive price ticks, 512 resting slots and **up to 100000 distinct accepted 64-bit external IDs** in its preallocated sparse index. The old numeric ID ceiling is removed. A separate 3000-command API journal guard still limits the length of one session. Capacity errors are rejected, never silently switched to the dynamic engine. Existing books may not change the persisted price band.
+
+An opt-in **local multi-symbol mode** creates independent books, price collars, accounts and ledger databases per configured symbol. It does **not** implement a global portfolio wallet or multi-symbol PostgreSQL/Kafka settlement. See [multi-symbol runbook](docs/MULTI_SYMBOL_LOCAL.md).
 
 The old engine remains opt-in for one review/release cycle using `TRADELOOP_MATCHER=./build/matching_session`. Zero C++ allocations is a **matching-only, preallocated bounded engine property**, not a claim about FastAPI, PostgreSQL, Kafka or Python. See [MEASUREMENTS.md](MEASUREMENTS.md) for the reproducible five-run CI experiment and the ID-to-slot/price-collar interview sketch.
 
