@@ -67,7 +67,7 @@ jobs:
           assert check.returncode==0,check.stdout+check.stderr
           print('PASS local 503 alert, no public ports, no public trading routes')
           PY
-      - name: Kill observer PID 1 and verify Docker restart policy restores process
+      - name: SIGKILL observer host PID and verify Docker restart policy restores process
         run: |
           set -eu
           CID=$(docker compose -f compose.full.yml -f compose.pg-observer.yml ps -q pg-observer)
@@ -88,7 +88,13 @@ jobs:
               time.sleep(12-elapsed)
           print('Observer ran for >=12 seconds before fault injection')
           PY
-          docker exec "$CID" sh -c 'kill -9 1' || true
+          # A PID namespace init process cannot reliably be SIGKILLed from
+          # inside its own namespace. Kill the known disposable container's
+          # HOST process directly so Docker sees a real abnormal exit.
+          HOST_PID=$(docker inspect --format '{{.State.Pid}}' "$CID")
+          test "$HOST_PID" -gt 1
+          sudo kill -KILL "$HOST_PID"
+
           python - <<'PY'
           import os,subprocess,time
           cid=os.environ['CID']
