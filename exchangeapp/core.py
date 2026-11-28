@@ -67,6 +67,38 @@ class Exchange:
                     id INTEGER PRIMARY KEY AUTOINCREMENT, stable_id TEXT NOT NULL UNIQUE,
                     kind TEXT NOT NULL, payload TEXT NOT NULL);
             ''')
+            self._verify_matcher_session(db)
+
+    def _verify_matcher_session(self, db):
+        """Never reinterpret committed commands with another collar or engine."""
+        if not getattr(self, 'bounded_default', False):
+            return
+        low, high = self.price_band
+        db.execute("""CREATE TABLE IF NOT EXISTS bounded_session_config(
+            symbol TEXT PRIMARY KEY, low_tick BIGINT NOT NULL,
+            high_tick BIGINT NOT NULL, max_order_id BIGINT NOT NULL)""")
+        existing = db.execute(
+            "SELECT low_tick,high_tick,max_order_id FROM bounded_session_config "
+            "WHERE symbol='SIM'").fetchone()
+        config = (low, high, MAX_SESSION_ORDER_ID)
+        if existing is not None:
+            stored = tuple(existing[k] for k in (
+                'low_tick', 'high_tick', 'max_order_id'))
+            if stored != config:
+                raise RuntimeError('existing SIM session price band or ID limit mismatch')
+        else:
+            # Safe migration of an older demo only if *all* committed limit
+            # prices and order IDs fall inside the new bounded domain.
+            bad = db.execute(
+                "SELECT 1 FROM commands WHERE kind='N' "
+                "AND (price < ? OR price > ? OR order_id > ?) LIMIT 1",
+                config).fetchone()
+            if bad is not None:
+                raise RuntimeError('existing order history is outside bounded matcher domain')
+            db.execute(
+                "INSERT INTO bounded_session_config "
+                "(symbol,low_tick,high_tick,max_order_id) VALUES('SIM',?,?,?)",
+                config)
 
     @contextmanager
     def tx(self):
@@ -118,6 +150,15 @@ class Exchange:
         if any(not isinstance(x,int) or isinstance(x,bool) or x<=0 for x in (price,quantity)) or price>=MAX or quantity>=MAX or price*quantity>=MAX:
             raise TradingError('invalid or overflowing price/quantity',422)
 
+    def _matcher_environment(self):
+        if not getattr(self, 'bounded_default', False):
+            return os.environ.copy()
+        env = os.environ.copy()
+        low, high = self.price_band
+        env['TRADELOOP_PRICE_LOW'] = str(low)
+        env['TRADELOOP_PRICE_HIGH'] = str(high)
+        return env
+
     def matcher(self, db, command):
         previous = self.rows(db,'SELECT * FROM commands ORDER BY seq')
         if command['kind']=='N' and previous and previous[-1]['order_id']==command['order_id'] and previous[-1]['kind']=='N':
@@ -141,7 +182,7 @@ class Exchange:
                 result = subprocess.run(
                     [self.binary, '--skip-output', str(len(previous))],
                     input=script, text=True, capture_output=True, timeout=8,
-                    check=True,
+                    check=True, env=self._matcher_environment(),
                 )
             except (subprocess.TimeoutExpired, subprocess.CalledProcessError,
                     OSError) as exc:
