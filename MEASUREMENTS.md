@@ -28,6 +28,19 @@ Only actual **post-CI** numbers belong in the final CV. Matching-only throughput
 
 The C++ reference-model acceptance also runs 10,000 independently seeded 40-command bounded-grid sequences (including market orders and cancels), plus explicit capacity, price-band, ID-boundary and trade-buffer rejection tests. The same committed-event ledger and replay integrations must pass before the pull request can be merged.
 
+## Verified five-run CI measurement — 28 November 2026
+
+Source: [C++ engine profiling workflow 46097433054](https://github.com/olabs123-hue/TradeLoop/actions/runs/46097433054) and its archived `default-bounded-5run.json` artifact (PR #48 initial commit).
+
+| Metric | Median | Minimum | Maximum |
+|---|---:|---:|---:|
+| Matching submit p50 | **2.524 µs** | 2.524 µs | 2.525 µs |
+| Matching submit p99 | **6.092 µs** | 2.604 µs | 6.543 µs |
+| Matching-only submissions/s | **494,925** | 479,800 | 505,549 |
+| Intercepted C++ new/new[] in matching operations | **0** | 0 | 0 |
+
+Each of five independent fresh-process runs exercised 20,000 submitted orders and 5,000 cancels. Total: **100,000 submits and 25,000 cancels**. The widely varying per-run p99 illustrates normal CI host variability; no guarantee of a particular p99 on a different machine. These are only matching `submit_into` timings and do **not** include cancel latency in the throughput denominator, Python, database, Kafka, serialization, process replay or networking.
+
 ## Engineering decision: ID-to-slot and price-collar sketch
 
 ```text
