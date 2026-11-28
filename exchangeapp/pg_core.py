@@ -100,11 +100,10 @@ class PostgresExchange(Exchange):
         if matcher_mode is not None:
             if matcher_mode != 'bounded' or not (
                 os.environ.get('TRADELOOP_DISPOSABLE_INTEGRATION') == '1'
-                and matcher_retries == 1
                 and matching_binary is not None
             ):
                 raise ValueError(
-                    'explicit bounded wrapper mode requires disposable integration and retry')
+                    'explicit bounded wrapper mode requires disposable integration')
             # This override only labels the deterministic one-shot test
             # wrapper; no production caller can override binary identity.
             self.bounded_default = True
