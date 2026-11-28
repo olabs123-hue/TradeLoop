@@ -89,3 +89,9 @@ The warmed cohort showed a **232.926 ms lower observed p99**, but this is one *o
 | Local PostgreSQL restart controller | 20/20 | 0.777–0.987 s |
 
 These are **three fault-specific local verification intervals**, not one universal recovery deadline. The consumer is restarted by the test harness; the PostgreSQL container by a disposable local controller; the matcher by one opt-in transaction-local retry. None proves production cluster failover, hosted supervision, or a service-level RTO. The CI-generated artifact `benchmark-results/chaos-20x3-acceptance.json` preserves each trial, and the final 10-workflow PR head acceptance is [commit 6dc92add](https://github.com/olabs123-hue/TradeLoop/commit/6dc92add94d6ad98223f4e6edf81d7b9213f67a4).
+
+## Dashboard verification and data-source scope
+
+The local demo Grafana dashboard `tradeloop-demo` now includes panels for request-latency p99, order throughput, **optional Kafka projection committed-offset lag**, and **optional PostgreSQL exporter scrape errors**. The existing `tradeloop-pg-reconcile` dashboard is also provisioned by `compose.observability.yml`. CI asserts both dashboard UIDs and exact PromQL expressions.
+
+**Do not claim all four telemetry streams are live in the default demo stack:** `monitoring/prometheus.yml` scrapes only `demo:8000`. The Kafka-lag and PG error panels will have **no data** until a separate loopback PostgreSQL reconciliation exporter is running with Kafka offset settings and Prometheus is configured to scrape it. A provisioned panel is not proof of continuous measurement, and no hosted/24-hour monitoring or remote notification delivery is claimed.
