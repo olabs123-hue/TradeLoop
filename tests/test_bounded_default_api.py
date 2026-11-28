@@ -102,23 +102,25 @@ def test_http_trade_buffer_rejection_rolls_back(tmp_path, monkeypatch):
         assert x.state()["state_hash"] == before
 
 
-def test_max_order_id_boundary_rejected_before_matching(tmp_path):
-    x = Exchange(str(tmp_path / "range.sqlite3"),str(BOUNDED))
+def test_sparse_external_id_is_valid_in_bounded_session(tmp_path):
+    x = Exchange(str(tmp_path / "range.sqlite3"), str(BOUNDED))
     with x.tx() as db:
-        with pytest.raises(TradingError, match="ID range exhausted") as err:
-            x.matcher(db,{"kind":"N","order_id":100001,
-                          "side":"B","price":100,"quantity":1})
-    assert err.value.status == 409
+        response = x.matcher(db,{
+            "kind":"N","order_id":2**54+5,
+            "side":"B","price":100,"quantity":1
+        })
+    assert response["accepted"] is True
 
 
-def test_cli_last_valid_id_and_explicit_range_error():
-    command = "N 100000 S 100 1\nN 100001 B 100 1\n"
+def test_cli_large_unique_ids_and_duplicate_rejection():
+    huge = 2**54+7
+    command = f"N {huge} S 100 1\nN {huge} B 100 1\n"
     p = subprocess.run([str(BOUNDED)],input=command,text=True,capture_output=True,
                        timeout=8,check=True)
     results = [json.loads(s) for s in p.stdout.splitlines()]
     assert results[0]["accepted"] is True
     assert results[1]["accepted"] is False
-    assert results[1]["reason"] == "order ID outside configured range"
+    assert results[1]["reason"] == "duplicate order ID"
 
 
 @pytest.mark.parametrize("low,high",[(0,1),(1,4097),(20,10),("garbage","30")])
