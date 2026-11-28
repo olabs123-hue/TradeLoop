@@ -117,11 +117,9 @@ int main(int argc, char** argv) {
                           << ",\"price\":" << trade.price
                           << ",\"quantity\":" << trade.quantity << "}";
             }
-            std::cout << "],\"reason\":";
+            std::cout << "]";
             if (result.status == OrderStatus::Rejected)
-                std::cout << "\"" << result.reason << "\"";
-            else
-                std::cout << "null";
+                std::cout << ",\"reason\":\"" << result.reason << "\"";
             std::cout << ",\"resting\":" << result.resting
                       << ",\"filled\":" << result.filled << "}\n";
             if (interactive) std::cout.flush();
