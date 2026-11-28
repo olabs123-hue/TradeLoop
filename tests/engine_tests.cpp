@@ -442,6 +442,70 @@ void indexed_default_rejection_boundaries() {
     assert(tiny.status == OrderStatus::Accepted);
 }
 
+void sparse_external_order_id_tests() {
+    // Distinct arbitrary 64-bit IDs occupy a preallocated fixed-size hash
+    // table; resting slots recycle but historic IDs remain forbidden.
+    IndexedBoundedMatchingEngine indexed(2, 3, 95, 105, true);
+    SubmitResult r;
+    r.trades.reserve(2);
+    r.reason.reserve(128);
+    constexpr OrderId huge = (1ULL << 62);
+    constexpr OrderId next = huge + 12345;
+    constexpr OrderId third = huge + 90000;
+    constexpr OrderId fourth = huge + 90001;
+    indexed.submit_into({huge, Side::Sell, OrderType::Limit, 100, 2}, r);
+    assert(r.status == OrderStatus::Accepted && indexed.contains(huge));
+    indexed.submit_into({next, Side::Buy, OrderType::Limit, 100, 1}, r);
+    assert(r.status == OrderStatus::Accepted && r.trades.size() == 1);
+    assert(r.trades[0].maker_id == huge && r.trades[0].taker_id == next);
+    assert(indexed.cancel(huge) && !indexed.cancel(huge));
+    indexed.submit_into({huge, Side::Sell, OrderType::Limit, 100, 1}, r);
+    assert(r.status == OrderStatus::Rejected && r.reason == "duplicate order ID");
+    indexed.submit_into({third, Side::Sell, OrderType::Limit, 102, 1}, r);
+    assert(r.status == OrderStatus::Accepted && indexed.contains(third));
+    indexed.submit_into({fourth, Side::Sell, OrderType::Limit, 103, 1}, r);
+    assert(r.status == OrderStatus::Rejected &&
+           r.reason == "session unique ID capacity reached");
+    assert(!indexed.contains(fourth));
+    assert(indexed.cancel(third));
+    indexed.submit_into({fourth, Side::Sell, OrderType::Limit, 103, 1}, r);
+    assert(r.status == OrderStatus::Rejected &&
+           r.reason == "session unique ID capacity reached");
+}
+
+void sparse_external_reference_sequences() {
+    for (int seed = 0; seed < 200; ++seed) {
+        std::mt19937_64 rng(0x5A9EULL + static_cast<std::uint64_t>(seed));
+        IndexedBoundedMatchingEngine actual(256, 512, 90, 110, true);
+        ReferenceBook reference;
+        SubmitResult result;
+        result.trades.reserve(256);
+        result.reason.reserve(128);
+        const OrderId base = (1ULL << 56) + static_cast<OrderId>(seed) * 1024;
+        OrderId next = base;
+        for (int j = 0; j < 40; ++j) {
+            if (j > 0 && rng() % 4 == 0) {
+                const OrderId id = base + (rng() % (next-base));
+                assert(actual.cancel(id) == reference.cancel(id));
+            } else {
+                const NewOrder order{
+                    next++, rng() % 2 ? Side::Buy : Side::Sell,
+                    rng() % 6 == 0 ? OrderType::Market : OrderType::Limit,
+                    static_cast<Price>(95 + rng() % 11),
+                    static_cast<Quantity>(1 + rng() % 5)
+                };
+                actual.submit_into(order, result);
+                const auto expected = reference.submit(order);
+                assert(result.status == expected.status && result.trades == expected.trades);
+                assert(result.filled == expected.filled &&
+                       result.resting == expected.resting && result.canceled == expected.canceled);
+            }
+            assert(actual.bids(100) == reference.levels(Side::Buy));
+            assert(actual.asks(100) == reference.levels(Side::Sell));
+        }
+    }
+}
+
 void randomized_reference_comparison() {
     std::mt19937_64 rng(0x7ADEC0DE);
     for (int round = 0; round < 50; ++round) {
@@ -541,8 +605,10 @@ int main() {
     bounded_reference_comparison();
     indexed_bounded_tests();
     indexed_default_rejection_boundaries();
+    sparse_external_order_id_tests();
+    sparse_external_reference_sequences();
     indexed_reference_comparison();
     randomized_reference_comparison();
     thousand_randomized_sequences();
-    std::cout << "PASS: explicit cases + 1,000 independently seeded sequences (40,000 operations) + prior randomized oracle tests\n";
+    std::cout << "PASS: bounded 10000 seeded oracle sequences, 200 sparse 64-bit ID sequences, boundary and legacy oracle checks\n";
 }
