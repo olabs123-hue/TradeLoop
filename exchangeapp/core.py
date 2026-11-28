@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
+from .price_bands import configured_band, is_bounded_binary, MAX_SESSION_ORDER_ID
 
 MAX = 2**54
 
@@ -30,7 +31,10 @@ class Exchange:
         # child is restarted before any settlement/ledger mutation occurs.
         self.matcher_retries = matcher_retries
         self.path = str(path)
-        self.binary = str(matching_binary or os.environ.get('TRADELOOP_MATCHER', './build/matching_session'))
+        self.binary = str(matching_binary or os.environ.get('TRADELOOP_MATCHER', './build/bounded_matching_session'))
+        # Fail startup before any transaction if the single active SIM book collar is invalid.
+        self.price_band = configured_band()
+        self.bounded_default = is_bounded_binary(self.binary)
         if not Path(self.binary).is_file():
             raise RuntimeError(f'C++ matching session executable not found: {self.binary}')
         with self.tx() as db:
@@ -119,6 +123,9 @@ class Exchange:
         if command['kind']=='N' and previous and previous[-1]['order_id']==command['order_id'] and previous[-1]['kind']=='N':
             previous.pop()
         if len(previous)>3000: raise TradingError('demo journal limit reached',503)
+        if (getattr(self, 'bounded_default', False) and
+                any(x['order_id'] > MAX_SESSION_ORDER_ID for x in previous+[command])):
+            raise TradingError('session order ID range exhausted; create a new isolated demo session',409)
         def cmd(x):
             if x['kind']=='C': return f"C {x['order_id']}"
             return f"N {x['order_id']} {x['side']} {x['price']} {x['quantity']}"
@@ -159,6 +166,10 @@ class Exchange:
         if not isinstance(request_key,str) or not request_key or len(request_key)>100:
             raise TradingError('invalid idempotency key',422)
         self.validate_amount(price,quantity)
+        if getattr(self, 'bounded_default', False):
+            low, high = self.price_band
+            if not low <= price <= high:
+                raise TradingError('price outside band',422)
         finger=hashlib.sha256(f'{account}|{request_key}|{side}|{price}|{quantity}'.encode()).hexdigest()
         with self.tx() as db:
             existing=db.execute('SELECT * FROM orders WHERE account=? AND request_key=?',(account,request_key)).fetchone()
@@ -181,6 +192,8 @@ class Exchange:
             # SQLite command+reservations+settlement commit is atomic.
             row=db.execute("INSERT INTO commands(kind,order_id,side,price,quantity) VALUES('N',0,?,?,?)",('B' if side=='buy' else 'S',price,quantity))
             order_id=row.lastrowid
+            if getattr(self, 'bounded_default', False) and order_id > MAX_SESSION_ORDER_ID:
+                raise TradingError('session order ID range exhausted; create a new isolated demo session',409)
             db.execute('UPDATE commands SET order_id=? WHERE seq=?',(order_id,order_id))
             db.execute("INSERT INTO orders(id,account,request_key,fingerprint,side,limit_price,quantity,remaining,status) VALUES(?,?,?,?,?,?,?,?,'open')",
                        (order_id,account,request_key,finger,side,price,quantity,quantity))
@@ -188,7 +201,15 @@ class Exchange:
             db.execute(f'UPDATE accounts SET {col}={col}+? WHERE id=?',(required,account))
             event=self.matcher(db,{'kind':'N','order_id':order_id,'side':'B' if side=='buy' else 'S','price':price,'quantity':quantity})
             # New command already present in SQLite; matcher() included it once in previous.
-            if not event.get('accepted'): raise TradingError('matcher rejected admitted order',503)
+            if not event.get('accepted'):
+                reason = event.get('reason')
+                if getattr(self, 'bounded_default', False) and reason in (
+                    'resting capacity reached', 'trade buffer capacity too small',
+                    'order ID outside configured range', 'duplicate order ID',
+                    'limit price outside configured grid',
+                ):
+                    raise TradingError(reason, 409)
+                raise TradingError('matcher rejected admitted order',503)
             new_fills=[]
             for fill in event['trades']:
                 new_fills.append(self.settle(db,fill))
