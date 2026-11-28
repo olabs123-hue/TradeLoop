@@ -45,7 +45,7 @@ def run():
     from confluent_kafka import Consumer, Producer, TopicPartition
     from confluent_kafka.admin import AdminClient, NewTopic
 
-    binary = str(Path(__file__).resolve().parents[1] / "build" / "matching_session")
+    binary = str(Path(__file__).resolve().parents[1] / "build" / "bounded_matching_session")
     snapshot = PostgresExchange(dsn, binary).state()
     events = snapshot["events"]
     if not events or not snapshot["fills"]:
