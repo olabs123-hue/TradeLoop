@@ -24,7 +24,7 @@ from exchangeapp.pg_reconcile import check
 
 DSN = os.environ.get("TRADELOOP_PG_DSN")
 BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP", "localhost:9092")
-MATCHER = str(Path(__file__).resolve().parents[1] / "build" / "matching_session")
+MATCHER = str(Path(__file__).resolve().parents[1] / "build" / "bounded_matching_session")
 SCHEMA = "tradeloop_consumer_crash_projection"
 GROUP = "tradeloop-consumer-kill-ci"
 
