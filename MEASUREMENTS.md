@@ -66,3 +66,26 @@ Incoming 64-bit external command order_id > 0
 ```
 
 Slots recycle; external IDs do not. The **preallocated sparse external-ID-to-slot mapping is implemented**, while the explicit guarded session boundary remains the strategy for the finite unique-ID and command-history budgets. A new session uses a fresh, isolated database with no inherited orders. Existing sessions cannot change their band without refusing startup.
+
+## At-least-once Kafka settlement A/B measurement (27 November 2026)
+
+[Successful disposable PostgreSQL/Redpanda CI run 46082701568](https://github.com/olabs123-hue/TradeLoop/actions/runs/46082701568) compared two **sequential** four-bot, 20-fill-per-bot cohorts using a Kafka producer with and without prior topic-metadata resolution. All **160/160 synthetic fills** were reconciled across the experiment.
+
+| Cohort (four simulated bots) | Order-response-to-PG-projection p99 |
+|---|---:|
+| Cold producer (80 fills) | 264.478 ms |
+| Metadata-warmed producer (80 fills) | **31.552 ms** |
+
+The warmed cohort showed a **232.926 ms lower observed p99**, but this is one *ordered* cold-then-warm experiment, not a randomized causal test, continuous load test, or production p99 guarantee. The metric measures **order response to observation in the independent PostgreSQL projection**; it is not Kafka transport exactly-once or broker-fsync latency. Quote **31.552 ms p99 under four metadata-warmed simulated bots** only with those restrictions.
+
+## Extended 60-fault laboratory chaos acceptance (28 November 2026)
+
+[Successful exact-head GitHub Actions run 46100652789](https://github.com/olabs123-hue/TradeLoop/actions/runs/46100652789) verified **60/60 independent disposable fault injections** using the bounded default: 20 real C++ matcher subprocess SIGKILL events, 20 Kafka consumer SIGKILL events after PostgreSQL commit and before offset commit, and 20 disposable PostgreSQL container SIGKILL events. Every recorded trial passed the applicable accounting/replay/reconciliation checks, with no duplicated settlement effects or ledger imbalance.
+
+| Failure mode | Verified trials | Observed fault-inception-to-verification interval |
+|---|---:|---:|
+| Matcher subprocess automatic retry | 20/20 | 0.105–0.113 s |
+| Kafka consumer restart and reconciliation | 20/20 | 6.306–6.390 s |
+| Local PostgreSQL restart controller | 20/20 | 0.777–0.987 s |
+
+These are **three fault-specific local verification intervals**, not one universal recovery deadline. The consumer is restarted by the test harness; the PostgreSQL container by a disposable local controller; the matcher by one opt-in transaction-local retry. None proves production cluster failover, hosted supervision, or a service-level RTO. The CI-generated artifact `benchmark-results/chaos-20x3-acceptance.json` preserves each trial, and the final 10-workflow PR head acceptance is [commit 6dc92add](https://github.com/olabs123-hue/TradeLoop/commit/6dc92add94d6ad98223f4e6edf81d7b9213f67a4).
