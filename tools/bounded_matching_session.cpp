@@ -12,6 +12,7 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <stdexcept>
 using namespace tradeloop;
 
 // Count global C++ new/new[] only inside bounded matching operations.
@@ -53,7 +54,27 @@ int main(int argc, char** argv) {
         const auto parse = std::from_chars(value.data(),value.data()+value.size(),skip_output);
         if (parse.ec != std::errc{} || parse.ptr != value.data()+value.size()) return 2;
     }
-    IndexedBoundedMatchingEngine engine(512, 100000, 1, 4096);
+    const auto price_setting = [](const char* name, Price fallback) -> Price {
+        const char* setting = std::getenv(name);
+        if (!setting || !*setting) return fallback;
+        const std::string_view value(setting);
+        Price parsed{};
+        const auto result = std::from_chars(value.data(), value.data()+value.size(), parsed);
+        if (result.ec != std::errc{} || result.ptr != value.data()+value.size())
+            throw std::invalid_argument("invalid configured price band");
+        return parsed;
+    };
+    Price low = 1, high = 4096;
+    try {
+        low = price_setting("TRADELOOP_PRICE_LOW", 1);
+        high = price_setting("TRADELOOP_PRICE_HIGH", 4096);
+        if (low < 1 || high < low || high-low >= 4096)
+            throw std::invalid_argument("invalid price band width");
+    } catch (const std::invalid_argument&) {
+        std::cerr << "invalid price band configuration\n";
+        return 2;
+    }
+    IndexedBoundedMatchingEngine engine(512, 100000, low, high);
     SubmitResult result;
     result.trades.reserve(512);
     std::string op;
@@ -96,7 +117,12 @@ int main(int argc, char** argv) {
                           << ",\"price\":" << trade.price
                           << ",\"quantity\":" << trade.quantity << "}";
             }
-            std::cout << "],\"resting\":" << result.resting
+            std::cout << "],\\\"reason\\\":";
+            if (result.status == OrderStatus::Rejected)
+                std::cout << "\\\"" << result.reason << "\\\"";
+            else
+                std::cout << "null";
+            std::cout << ",\\\"resting\\\":" << result.resting
                       << ",\"filled\":" << result.filled << "}\n";
             if (interactive) std::cout.flush();
         } else if (op == "C") {
