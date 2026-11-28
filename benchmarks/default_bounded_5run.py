@@ -49,7 +49,7 @@ def summarize(reports):
         "submit_p99_microseconds": distribution("submit_p99_us"),
         "matching_only_submissions_per_second": distribution("matching_only_submit_calls_per_sec"),
         "warmup_scope": "preallocated book, seen IDs and output buffer before measured loop; each process starts with empty book and its own 25K-command synthetic workload",
-        "limitations": "single-host synthetic engine-only timing, fixed 512 resting slots / 100000 IDs / one 4096-tick SIM collar; excludes parsing, gateway, DB, Kafka, network and production sustained load",
+        "limitations": "single-host synthetic engine-only timing, 512 resting slots / 100000 distinct sparse 64-bit IDs / one 4096-tick collar; excludes parsing, gateway, DB, Kafka, network and production sustained load",
         "production_slo_proven": False,
     }
 
