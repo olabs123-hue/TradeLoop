@@ -23,7 +23,7 @@ from exchangeapp.pg_core import PostgresExchange
 from exchangeapp.invariants import audit
 
 ROOT = Path(__file__).resolve().parents[1]
-MATCHER = ROOT / "build" / "matching_session"
+MATCHER = ROOT / "build" / "bounded_matching_session"
 COMPOSE = ["docker", "compose", "-f", str(ROOT / "compose.full.yml")]
 DSN = os.environ.get("TRADELOOP_PG_DSN", "")
 
