@@ -1,0 +1,97 @@
+name: TradeLoop supervised local PostgreSQL monitoring acceptance
+on:
+  pull_request:
+    paths:
+      - 'monitoring/local_observer.py'
+      - 'monitoring/reconciliation_watchdog.py'
+      - 'tests/test_local_observer.py'
+      - 'Dockerfile.pg-observer'
+      - 'compose.pg-observer.yml'
+      - '.github/workflows/supervised-local-observer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  supervised-observer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install local metrics test dependencies
+        run: python -m pip install pytest==8.3.4 'psycopg[binary]>=3.2,<4'
+      - name: Verify single-process alert state transitions and loopback binding
+        run: python -m pytest tests/test_local_observer.py tests/test_reconciliation_watchdog.py -q
+      - name: Validate safe Compose networking and monitoring-only build
+        run: |
+          docker compose -f compose.full.yml -f compose.pg-observer.yml config --quiet
+          python - <<'PY'
+          from pathlib import Path
+          cfg=Path('compose.pg-observer.yml').read_text()
+          docker=Path('Dockerfile.pg-observer').read_text()
+          assert 'restart: unless-stopped' in cfg
+          assert 'read_only: true' in cfg
+          assert 'ports:' not in cfg.split('services:')[1].split('# No')[0]
+          assert 'USER observer' in docker
+          print('PASS isolated local monitor configuration')
+          PY
+      - name: Boot disposable PostgreSQL and supervised local observer
+        run: |
+          docker compose -f compose.full.yml -f compose.pg-observer.yml up -d --build postgres pg-observer
+          docker compose -f compose.full.yml -f compose.pg-observer.yml ps
+      - name: Verify fail-closed exporter and alert firing without projection
+        run: |
+          set -eu
+          CID=$(docker compose -f compose.full.yml -f compose.pg-observer.yml ps -q pg-observer)
+          test -n "$CID"
+          export CID
+          python - <<'PY'
+          import json,os,subprocess,time
+          cid=os.environ['CID']
+          deadline=time.monotonic()+30
+          while time.monotonic()<deadline:
+              out=subprocess.run(['docker','logs',cid],capture_output=True,text=True)
+              if '"transition": "firing"' in out.stdout:
+                  break
+              time.sleep(.5)
+          else:
+              raise AssertionError('local observer did not alert on unavailable projection')
+          ports=subprocess.run(['docker','inspect','--format','{{json .HostConfig.PortBindings}}',cid],
+                               capture_output=True,text=True,check=True).stdout.strip()
+          assert json.loads(ports) in (None,{}),ports
+          check=subprocess.run(['docker','exec',cid,'python','-c',
+             "import urllib.request,urllib.error;\ntry: urllib.request.urlopen('http://127.0.0.1:9108/metrics',timeout=3)\nexcept urllib.error.HTTPError as e: assert e.code==503\nelse: raise AssertionError('unexpected reconciliation success')"],
+             capture_output=True,text=True)
+          assert check.returncode==0,check.stdout+check.stderr
+          print('PASS local 503 alert, no public ports, no public trading routes')
+          PY
+      - name: Kill observer PID 1 and verify Docker restart policy restores process
+        run: |
+          set -eu
+          CID=$(docker compose -f compose.full.yml -f compose.pg-observer.yml ps -q pg-observer)
+          export CID
+          docker exec "$CID" sh -c 'kill -9 1' || true
+          python - <<'PY'
+          import os,subprocess,time
+          cid=os.environ['CID']
+          deadline=time.monotonic()+35
+          while time.monotonic()<deadline:
+              p=subprocess.run(['docker','inspect','--format',
+                    '{{.State.Running}} {{.RestartCount}}',cid],capture_output=True,text=True)
+              if p.returncode==0:
+                  state,count=p.stdout.strip().split()
+                  if state=='true' and int(count)>=1:
+                      break
+              time.sleep(.5)
+          else:
+              raise AssertionError('observer restart policy did not recover killed process')
+          print('PASS supervised observer process restarted',count)
+          PY
+      - name: Troubleshooting logs on failure
+        if: failure()
+        run: docker compose -f compose.full.yml -f compose.pg-observer.yml logs --tail 120 postgres pg-observer
+      - name: Remove disposable observer and database
+        if: always()
+        run: docker compose -f compose.full.yml -f compose.pg-observer.yml down -v
