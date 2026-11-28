@@ -34,7 +34,7 @@ void operator delete(void* ptr, std::size_t) noexcept { std::free(ptr); }
 void operator delete[](void* ptr, std::size_t) noexcept { std::free(ptr); }
 
 // Opt-in bounded grid; same newline JSON contract as matching_session.
-// Explicitly limited: 512 resting slots, max order ID 100000, ticks 1..4096.
+// 512 resting slots, up to 100000 distinct 64-bit external IDs, <=4096 price ticks.
 // Only choose this executable for experiments with known ID/price bounds.
 // --skip-output N processes the first N commands without serializing output,
 // then emits results of subsequent commands. The API uses N=history length,
@@ -103,7 +103,7 @@ int main(int argc, char** argv) {
         std::cerr << "invalid test capacity configuration\n";
         return 2;
     }
-    IndexedBoundedMatchingEngine engine(resting_limit, 100000, low, high);
+    IndexedBoundedMatchingEngine engine(resting_limit, 100000, low, high, true);
     SubmitResult result;
     result.trades.reserve(trade_buffer_limit);
     result.reason.reserve(128); // prewarm rejection strings outside measured matching operations
