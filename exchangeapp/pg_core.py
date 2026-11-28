@@ -103,6 +103,7 @@ class PostgresExchange(Exchange):
         with self.tx() as db:
             for statement in SCHEMA:
                 db.execute(statement)
+            self._verify_matcher_session(db)
 
     @contextmanager
     def tx(self):
