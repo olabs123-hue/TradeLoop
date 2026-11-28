@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 
 MAX_GRID_TICKS = 4096
-MAX_SESSION_ORDER_ID = 100000
+MAX_SESSION_UNIQUE_IDS = 100000
 MAX_RESTING = 512
 DEFAULT_SYMBOL = "SIM"
 
