@@ -80,8 +80,8 @@ def run(rounds: int = 3) -> dict:
         raise RuntimeError("requires explicit disposable localhost:5433 PostgreSQL")
     if not BOUNDED.is_file():
         raise RuntimeError("compiled bounded C++ matching executable required")
-    if rounds != 3:
-        raise ValueError("lab requires exactly three independent fault trials")
+    if type(rounds) is not int or rounds not in (3, 20):
+        raise ValueError("lab requires 3 baseline or 20 extended independent fault trials")
 
     reference = seeded(schema_dsn("tradeloop_bounded_baseline"), str(BOUNDED))
     expected = reference.place("AutoBuyer", "taker", "buy", 101, 2)
@@ -100,7 +100,6 @@ def run(rounds: int = 3) -> dict:
             before = x.state()
             started = time.monotonic()
             result = auto.place("AutoBuyer", "taker", "buy", 101, 2)
-            elapsed = time.monotonic() - started
             if (not killed.exists() or killed.read_text() != str(-signal.SIGKILL)
                     or not restarted.exists() or restarted.read_text() != "1"):
                 raise AssertionError("actual compiled child SIGKILL / automatic restart unverified")
@@ -118,11 +117,13 @@ def run(rounds: int = 3) -> dict:
                 raise AssertionError("idempotency key did not prevent duplicate settlement")
             if x.state()["state_hash"] != after["state_hash"]:
                 raise AssertionError("duplicate request changed committed state")
-            times.append(round(elapsed, 6))
+            # Clock includes SIGKILL, automatic re-invocation, committed trade,
+            # idempotent repeat and final primary/replay verification.
+            times.append(round(time.monotonic() - started, 6))
     if any(not math.isfinite(t) or t < 0 for t in times):
         raise AssertionError("invalid recovery durations")
     report = {
-        "scope": "three opt-in stateless bounded C++ matcher re-invocations inside uncommitted local PostgreSQL transactions after real child SIGKILL; includes successful order response but not external monitoring",
+        "scope": "disposable opt-in bounded matcher SIGKILL and re-invocation inside uncommitted PG transaction; fault-request start to verified replay and idempotent repeat, not production service RTO",
         "fault_type": "compiled_bounded_matcher_child_sigkill_before_command_completion",
         "automatic_subprocess_restarts_verified": rounds,
         "reconciled_retries": rounds,
@@ -130,6 +131,7 @@ def run(rounds: int = 3) -> dict:
         "same_state_hash_as_clean_reference": True,
         "times_seconds": times,
         "max_submit_with_child_restart_seconds": max(times),
+        "fault_initiation_to_verified_recovery_seconds": times,
         "p99_submit_with_child_restart_seconds_nearest_rank": max(times),
         "matching_critical_path_allocation_evidence": "independent bounded_matching_session allocation profile; not sampled by this integration test",
         "production_rto_proven": False,
@@ -143,4 +145,7 @@ def run(rounds: int = 3) -> dict:
 
 
 if __name__ == "__main__":
-    run()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rounds", type=int, default=3, choices=(3,20))
+    run(rounds=parser.parse_args().rounds)
