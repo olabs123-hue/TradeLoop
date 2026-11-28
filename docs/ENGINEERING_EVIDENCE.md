@@ -1,4 +1,4 @@
-# TradeLoop CV claims — verified scope and evidence
+# TradeLoop engineering claims — verified scope and evidence
 
 This is an **educational simulated exchange**, not a production low-latency trading system. Every public claim must point to a reproducible test.
 
