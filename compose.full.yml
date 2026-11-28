@@ -33,13 +33,13 @@ services:
     ports: ["127.0.0.1:8000:8000"]
     environment:
       TRADELOOP_DB: /data/tradeloop-demo.sqlite3
-      TRADELOOP_MATCHER: /app/build/matching_session
+      TRADELOOP_MATCHER: /app/build/bounded_matching_session
     volumes: [exchange_data:/data]
   outbox:
     build: {context: ., dockerfile: Dockerfile.demo}
     command: ["python", "-m", "exchangeapp.outbox", "--database", "/data/tradeloop-demo.sqlite3", "--bootstrap", "redpanda:9093"]
     environment:
-      TRADELOOP_MATCHER: /app/build/matching_session
+      TRADELOOP_MATCHER: /app/build/bounded_matching_session
     volumes: [exchange_data:/data]
     depends_on: [demo,redpanda]
     restart: on-failure

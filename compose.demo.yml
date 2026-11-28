@@ -9,7 +9,7 @@ services:
       - demo_data:/data
     restart: unless-stopped
     environment:
-      TRADELOOP_MATCHER: /app/build/matching_session
+      TRADELOOP_MATCHER: /app/build/bounded_matching_session
       TRADELOOP_DB: /data/tradeloop-demo.sqlite3
 volumes:
   demo_data:

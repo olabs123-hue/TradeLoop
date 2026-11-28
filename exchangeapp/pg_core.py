@@ -82,7 +82,7 @@ class InsertedCommand:
 
 class PostgresExchange(Exchange):
     def __init__(self, dsn, matching_binary=None, *, timing_callback=None,
-                 connection_pool=None, matcher_retries=0):
+                 connection_pool=None, matcher_retries=0, matcher_mode=None):
         # Optional diagnostic callback(name: str, elapsed_ns: int).
         # No measurements, locks, or DB behavior change without opt-in.
         if type(matcher_retries) is not int or matcher_retries not in (0, 1):
@@ -91,15 +91,30 @@ class PostgresExchange(Exchange):
         self._timing_callback = timing_callback
         # Explicit opt-in pool; never created implicitly. Caller owns its lifecycle.
         self._connection_pool = connection_pool
+        from .price_bands import configured_band, is_bounded_binary
+        self.price_band = configured_band()
         self.path = dsn
         self.dsn = dsn
         self.binary = str(matching_binary or os.environ.get(
-            'TRADELOOP_MATCHER', './build/matching_session'))
+            'TRADELOOP_MATCHER', './build/bounded_matching_session'))
+        if matcher_mode is not None:
+            if matcher_mode != 'bounded' or not (
+                os.environ.get('TRADELOOP_DISPOSABLE_INTEGRATION') == '1'
+                and matching_binary is not None
+            ):
+                raise ValueError(
+                    'explicit bounded wrapper mode requires disposable integration')
+            # This override only labels the deterministic one-shot test
+            # wrapper; no production caller can override binary identity.
+            self.bounded_default = True
+        else:
+            self.bounded_default = is_bounded_binary(self.binary)
         if not Path(self.binary).is_file():
             raise RuntimeError('compiled C++ matcher required')
         with self.tx() as db:
             for statement in SCHEMA:
                 db.execute(statement)
+            self._verify_matcher_session(db)
 
     @contextmanager
     def tx(self):

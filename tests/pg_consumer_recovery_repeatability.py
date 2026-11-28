@@ -14,10 +14,13 @@ from pathlib import Path
 from tests.pg_consumer_crash import run
 
 
-def summarize(reports):
-    if not isinstance(reports, list) or len(reports) != 3:
-        raise AssertionError("exactly three independent consumer crash trials required")
+def summarize(reports, expected_trials=3):
+    if type(expected_trials) is not int or expected_trials not in (3, 20):
+        raise ValueError("expected 3 baseline or 20 extended trials")
+    if not isinstance(reports, list) or len(reports) != expected_trials:
+        raise AssertionError("missing required independent consumer crash trials")
     times = []
+    unified_times = []
     groups, schemas = set(), set()
     for r in reports:
         if (r.get("actual_sigkill") is not True or
@@ -27,6 +30,9 @@ def summarize(reports):
                 type(r.get("duplicate_events_skipped")) is not int or
                 r["duplicate_events_skipped"] < 1):
             raise AssertionError("incomplete crash/deduplication evidence")
+        elapsed = r.get("fault_initiation_to_verified_recovery_seconds")
+        if type(elapsed) not in (float, int) or not math.isfinite(elapsed) or elapsed < 0:
+            raise AssertionError("missing common consumer fault-inception clock")
         seconds = r.get("child_kill_to_full_reconciliation_seconds")
         if type(seconds) not in (float, int) or not math.isfinite(seconds) or seconds < 0:
             raise AssertionError("invalid measured consumer recovery interval")
@@ -36,6 +42,7 @@ def summarize(reports):
         groups.add(group)
         schemas.add(schema)
         times.append(seconds)
+        unified_times.append(elapsed)
     return {
         "scope": "disposable single-host Kafka consumer SIGKILL after PostgreSQL projection commit and before offset ACK; test harness restarts fresh same-group consumer",
         "trials": len(times),
@@ -44,6 +51,7 @@ def summarize(reports):
         "no_duplicated_ledger_effects": True,
         "seconds_each_trial_from_child_exit_to_reconciliation": times,
         "maximum_seconds": max(times),
+        "fault_initiation_to_verified_recovery_seconds": unified_times,
         "p99_nearest_rank_seconds": max(times),
         "automatic_production_consumer_supervision_proven": False,
         "production_recovery_time_slo_proven": False,
@@ -51,8 +59,12 @@ def summarize(reports):
 
 
 def main():
-    results = [run("R" + str(i)) for i in range(3)]
-    result = summarize(results)
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rounds", type=int, default=3, choices=(3,20))
+    rounds = parser.parse_args().rounds
+    results = [run("R" + str(i)) for i in range(rounds)]
+    result = summarize(results, expected_trials=rounds)
     output = Path("benchmark-results/pg-consumer-recovery-repeatability.json")
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, sort_keys=True, indent=2) + "\n", encoding="utf-8")

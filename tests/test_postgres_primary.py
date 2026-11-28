@@ -8,7 +8,7 @@ import pytest
 
 pytestmark=pytest.mark.skipif(os.environ.get('TRADELOOP_INTEGRATION')!='1',
                              reason='requires live test PostgreSQL')
-MATCHER=str(Path(__file__).resolve().parents[1]/'build'/'matching_session')
+MATCHER=str(Path(__file__).resolve().parents[1]/'build'/'bounded_matching_session')
 
 def test_postgres_authoritative_settlement_replay_and_concurrency():
     from concurrent.futures import ThreadPoolExecutor

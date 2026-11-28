@@ -8,6 +8,9 @@ on:
       - 'tools/default_matcher_evidence.py'
       - 'tests/test_default_matcher_evidence.py'
       - 'tests/engine_tests.cpp'
+      - 'benchmarks/default_bounded_5run.py'
+      - 'tests/test_default_bounded_5run.py'
+      - 'exchangeapp/price_bands.py'
       - 'CMakeLists.txt'
       - '.github/workflows/engine-profile.yml'
   pull_request:
@@ -18,6 +21,9 @@ on:
       - 'tools/bounded_matching_session.cpp'
       - 'benchmarks/**'
       - 'tests/engine_tests.cpp'
+      - 'benchmarks/default_bounded_5run.py'
+      - 'tests/test_default_bounded_5run.py'
+      - 'exchangeapp/price_bands.py'
       - 'CMakeLists.txt'
       - '.github/workflows/engine-profile.yml'
   workflow_dispatch:
@@ -57,6 +63,10 @@ jobs:
         run: ./build/indexed_mixed_profile
       - name: Profile actual opt-in bounded command engine under same allocation/latency workload
         run: python -m benchmarks.bounded_session_profile --binary build/bounded_matching_session --output artifacts/bounded-session-profile.json
+      - name: Verify bounded default five-run evidence guards
+        run: python -m pytest tests/test_default_bounded_5run.py -q
+      - name: Benchmark actual bounded default five independent runs
+        run: python -m benchmarks.default_bounded_5run --binary build/bounded_matching_session --output artifacts/default-bounded-5run.json
       - name: Upload reproducible measurements
         if: always()
         uses: actions/upload-artifact@v4
@@ -66,4 +76,5 @@ jobs:
             artifacts/engine-profile*.json
             artifacts/default-matcher-evidence.json
             artifacts/bounded-session-profile.json
+            artifacts/default-bounded-5run.json
           if-no-files-found: ignore

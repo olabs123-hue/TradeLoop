@@ -38,7 +38,7 @@ def run(count: int, matcher: str):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--trades',type=int,default=40)
-    parser.add_argument('--matcher',default='./build/matching_session')
+    parser.add_argument('--matcher',default='./build/bounded_matching_session')
     args=parser.parse_args()
     if not 1<=args.trades<=1000:parser.error('choose 1 to 1000 trades')
     print(json.dumps(run(args.trades,args.matcher),indent=2))

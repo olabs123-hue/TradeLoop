@@ -1,11 +1,163 @@
 {
-  "uid":"tradeloop-demo", "title":"TradeLoop — Local Simulation Metrics", "tags":["tradeloop","simulation"],
-  "timezone":"browser", "schemaVersion":39, "version":1, "refresh":"5s",
-  "panels":[
-    {"type":"timeseries","title":"Submitted orders / second","id":1,"gridPos":{"h":8,"w":12,"x":0,"y":0},"datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"rate(tradeloop_demo_orders_submitted_total[1m])","refId":"A"}]},
-    {"type":"timeseries","title":"End-to-end local order request latency p99 (s)","id":2,"gridPos":{"h":8,"w":12,"x":12,"y":0},"datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"histogram_quantile(0.99,sum by (le)(rate(tradeloop_demo_order_processing_seconds_bucket[5m])))","refId":"A"}]},
-    {"type":"stat","title":"Settled fills (current process)","id":3,"gridPos":{"h":6,"w":8,"x":0,"y":8},"datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"tradeloop_demo_fills_settled_total","refId":"A"}]},
-    {"type":"stat","title":"Open resting orders","id":4,"gridPos":{"h":6,"w":8,"x":8,"y":8},"datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"tradeloop_demo_open_orders","refId":"A"}]},
-    {"type":"stat","title":"Persisted outbox events","id":5,"gridPos":{"h":6,"w":8,"x":16,"y":8},"datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"tradeloop_demo_outbox_events","refId":"A"}]}
+  "uid": "tradeloop-demo",
+  "title": "TradeLoop — Local Simulation Metrics",
+  "tags": [
+    "tradeloop",
+    "simulation"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "5s",
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Submitted orders / second",
+      "id": 1,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "rate(tradeloop_demo_orders_submitted_total[1m])",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "End-to-end local order request latency p99 (s)",
+      "id": 2,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.99,sum by (le)(rate(tradeloop_demo_order_processing_seconds_bucket[5m])))",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Settled fills (current process)",
+      "id": 3,
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 0,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "tradeloop_demo_fills_settled_total",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Open resting orders",
+      "id": 4,
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 8,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "tradeloop_demo_open_orders",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Persisted outbox events",
+      "id": 5,
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 16,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "tradeloop_demo_outbox_events",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Kafka consumer committed-offset lag (PG lab; optional)",
+      "description": "Only populated when the PostgreSQL reconciliation exporter is running with Kafka bootstrap/group configured and is scraped by Prometheus. No data in the demo-only stack.",
+      "id": 6,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 14
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "tradeloop_kafka_projection_offset_lag",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "PostgreSQL exporter scrape errors (PG lab; optional)",
+      "description": "Only populated when the optional PostgreSQL reconciliation exporter is running and Prometheus scrapes it; no data means not monitored, not zero errors.",
+      "id": 7,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 14
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "tradeloop_pg_metrics_scrape_errors_total",
+          "refId": "A"
+        }
+      ]
+    }
   ]
 }

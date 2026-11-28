@@ -45,7 +45,7 @@ def test_live_broker_database_projection(tmp_path):
             break
         if attempt==29:raise RuntimeError('Kafka test topic did not become ready')
         time.sleep(.5)
-    matcher=str(Path(__file__).resolve().parents[1]/'build'/'matching_session')
+    matcher=str(Path(__file__).resolve().parents[1]/'build'/'bounded_matching_session')
     exchange=Exchange(str(tmp_path/'exchange.sqlite3'),matcher)
     exchange.seed('buyer',10000,0)
     exchange.seed('seller',0,20)

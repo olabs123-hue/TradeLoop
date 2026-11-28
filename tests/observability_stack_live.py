@@ -62,11 +62,36 @@ def verify():
             "Settled fills (current process)",
             "Open resting orders",
             "Persisted outbox events",
+            "Kafka consumer committed-offset lag (PG lab; optional)",
+            "PostgreSQL exporter scrape errors (PG lab; optional)",
         }
         if not required.issubset({panel["title"] for panel in panels}):
             raise AssertionError("Grafana dashboard missing live metric panels")
         return dashboard
     live_dashboard = wait_for(dashboard, "provisioned Grafana metrics dashboard", timeout=120)
+    # The PG reconciliation dashboard exists as a separately provisioned view,
+    # even though the standard demo-only stack DOES NOT scrape its PG exporter.
+    pg = wait_for(
+        lambda: get_json(GRAFANA + "/api/dashboards/uid/tradeloop-pg-reconcile",
+                         auth=True)["dashboard"],
+        "provisioned optional PostgreSQL reconciliation dashboard", timeout=120
+    )
+    pg_panels = {panel["title"]:panel for panel in pg["panels"]}
+    for title, expr in (
+        ("Kafka projection committed-offset lag", "tradeloop_kafka_projection_offset_lag"),
+        ("Local exporter scrape errors (cumulative)", "tradeloop_pg_metrics_scrape_errors_total")
+    ):
+        if title not in pg_panels or not any(
+            target.get("expr") == expr for target in pg_panels[title].get("targets", [])
+        ):
+            raise AssertionError("PG Grafana dashboard missing correct metric: " + title)
+    demo_panels = {panel["title"]:panel for panel in live_dashboard["panels"]}
+    for title, expr in (
+        ("Kafka consumer committed-offset lag (PG lab; optional)", "tradeloop_kafka_projection_offset_lag"),
+        ("PostgreSQL exporter scrape errors (PG lab; optional)", "tradeloop_pg_metrics_scrape_errors_total"),
+    ):
+        if not any(t.get("expr") == expr for t in demo_panels[title].get("targets", [])):
+            raise AssertionError("demo dashboard missing correct optional expression: " + title)
     # Exercise actual exporter endpoint, not only a canned metric/dashboard JSON.
     with urllib.request.urlopen(DEMO + "/metrics", timeout=8) as response:
         metrics_text = response.read().decode()
@@ -82,6 +107,9 @@ def verify():
         "prometheus_scraping_demo": True,
         "grafana_dashboard_uid": live_dashboard["uid"],
         "grafana_panels_verified": len(live_dashboard["panels"]),
+        "pg_reconciliation_dashboard_provisioned": True,
+        "pg_reconciliation_dashboard_panels_verified": len(pg["panels"]),
+        "optional_kafka_lag_and_error_panels_provisioned": True,
         "real_latency_histogram_present": True,
         "real_fill_and_order_gauges_present": True,
         "public_deployment": False,

@@ -23,7 +23,7 @@ from exchangeapp.pg_core import PostgresExchange
 from exchangeapp.invariants import audit
 
 ROOT = Path(__file__).resolve().parents[1]
-MATCHER = ROOT / "build" / "matching_session"
+MATCHER = ROOT / "build" / "bounded_matching_session"
 COMPOSE = ["docker", "compose", "-f", str(ROOT / "compose.full.yml")]
 DSN = os.environ.get("TRADELOOP_PG_DSN", "")
 
@@ -96,8 +96,8 @@ def wait_for_file(path: Path, proc: subprocess.Popen, seconds: float) -> None:
 
 def run(rounds: int = 3) -> dict:
     require_disposable(DSN)
-    if rounds != 3:
-        raise ValueError("exactly three trials required")
+    if type(rounds) is not int or rounds not in (3, 20):
+        raise ValueError("require 3 baseline or 20 extended trials")
     # Only a fixed, disposable schema is reset.
     with psycopg.connect(DSN, autocommit=True) as pg:
         pg.execute("DROP SCHEMA IF EXISTS tradeloop_auto_restart_lab CASCADE")
@@ -105,7 +105,7 @@ def run(rounds: int = 3) -> dict:
     isolated = make_conninfo(DSN, options="-csearch_path=tradeloop_auto_restart_lab")
     exchange = PostgresExchange(isolated, str(MATCHER))
     exchange.seed("AutoDbBuyer", 10000, 0)
-    exchange.seed("AutoDbSeller", 0, 8)
+    exchange.seed("AutoDbSeller", 0, max(8, rounds + 2))
     timings = []
     for idx in range(rounds):
         exchange.place("AutoDbSeller", "resting-" + str(idx), "sell", 100, 1)
@@ -153,6 +153,7 @@ def run(rounds: int = 3) -> dict:
                     "round": idx + 1,
                     "kill_command_start_to_verified_sql_and_ledger_seconds": round(
                         time.monotonic() - started, 6),
+                    "fault_initiation_to_verified_recovery_seconds": round(time.monotonic() - started, 6),
                     "detection_to_sql_ready_seconds": evidence["detection_to_sql_ready_seconds"],
                     "committed_state_preserved": True,
                     "postrestart_fill_settled_once": True,
@@ -179,6 +180,7 @@ def run(rounds: int = 3) -> dict:
         "all_committed_state_and_replay_verified": True,
         "zero_ledger_imbalance": True,
         "timings": timings,
+        "fault_initiation_to_verified_recovery_seconds": [t["fault_initiation_to_verified_recovery_seconds"] for t in timings],
         "maximum_kill_command_start_to_verified_sql_and_ledger_seconds": max(
             x["kill_command_start_to_verified_sql_and_ledger_seconds"] for x in timings),
         "production_postgresql_failover_proven": False,
@@ -197,13 +199,14 @@ def main() -> None:
     parser.add_argument("mode", choices=["worker", "run"])
     parser.add_argument("--ready", type=Path)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--rounds", type=int, default=3, choices=(3,20))
     args = parser.parse_args()
     if args.mode == "worker":
         if args.ready is None or args.report is None:
             parser.error("worker requires --ready and --report")
         worker(args.ready, args.report)
     else:
-        run()
+        run(rounds=args.rounds)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ def valid(i):
       "full_primary_projection_reconciliation": True,
       "ledger_postings_per_fill": 4, "duplicate_events_skipped": 1,
       "child_kill_to_full_reconciliation_seconds": 2.0+i,
+      "fault_initiation_to_verified_recovery_seconds": 3.0+i,
       "consumer_group": "group-"+str(i), "projection_schema": "schema_"+str(i)
     }
 
@@ -17,7 +18,7 @@ def test_three_fresh_consumer_recoveries():
     assert r["automatic_production_consumer_supervision_proven"] is False
 
 def test_missing_trial_is_rejected():
-    with pytest.raises(AssertionError,match="three independent"):
+    with pytest.raises(AssertionError,match="required independent"):
         summarize([valid(0),valid(1)])
 
 def test_nonindependent_consumer_group_is_rejected():
@@ -43,3 +44,13 @@ def test_invalid_recovery_seconds_fails(value):
     rows[1]["child_kill_to_full_reconciliation_seconds"]=value
     with pytest.raises(AssertionError,match="invalid"):
         summarize(rows)
+
+def test_twenty_fresh_consumer_recoveries():
+    report=summarize([valid(i) for i in range(20)],expected_trials=20)
+    assert report["trials"]==20
+    assert len(report["fault_initiation_to_verified_recovery_seconds"])==20
+
+
+def test_twenty_mode_fails_closed_on_missing_trial():
+    with pytest.raises(AssertionError,match="required independent"):
+        summarize([valid(i) for i in range(19)],expected_trials=20)

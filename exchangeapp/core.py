@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
+from .price_bands import configured_band, is_bounded_binary, MAX_SESSION_UNIQUE_IDS, validate_band_pair
 
 MAX = 2**54
 
@@ -23,14 +24,18 @@ class TradingError(ValueError):
         self.status = status
 
 class Exchange:
-    def __init__(self, path, matching_binary=None, *, matcher_retries=0):
+    def __init__(self, path, matching_binary=None, *, matcher_retries=0, price_band=None):
         if type(matcher_retries) is not int or matcher_retries not in (0, 1):
             raise ValueError('matcher_retries must be 0 or 1')
         # Explicitly opt-in: only the deterministic, side-effect-free matcher
         # child is restarted before any settlement/ledger mutation occurs.
         self.matcher_retries = matcher_retries
         self.path = str(path)
-        self.binary = str(matching_binary or os.environ.get('TRADELOOP_MATCHER', './build/matching_session'))
+        self.binary = str(matching_binary or os.environ.get('TRADELOOP_MATCHER', './build/bounded_matching_session'))
+        # Fail startup before any transaction if the single active SIM book collar is invalid.
+        self.price_band = (configured_band() if price_band is None
+                           else validate_band_pair(*price_band))
+        self.bounded_default = is_bounded_binary(self.binary)
         if not Path(self.binary).is_file():
             raise RuntimeError(f'C++ matching session executable not found: {self.binary}')
         with self.tx() as db:
@@ -63,6 +68,53 @@ class Exchange:
                     id INTEGER PRIMARY KEY AUTOINCREMENT, stable_id TEXT NOT NULL UNIQUE,
                     kind TEXT NOT NULL, payload TEXT NOT NULL);
             ''')
+            self._verify_matcher_session(db)
+
+    def _verify_matcher_session(self, db):
+        """Never reinterpret committed commands with another collar or engine."""
+        if not getattr(self, 'bounded_default', False):
+            # The one-release legacy fallback is for its own session only;
+            # never allow it to mutate history already admitted under an
+            # immutable bounded-collar contract.
+            if isinstance(db, sqlite3.Connection):
+                marker = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' "
+                    "AND name='bounded_session_config'").fetchone()
+            else:
+                marker = db.execute(
+                    "SELECT 1 FROM information_schema.tables "
+                    "WHERE table_schema=current_schema() "
+                    "AND table_name='bounded_session_config'").fetchone()
+            if marker:
+                raise RuntimeError(
+                    'legacy matcher cannot reopen an existing bounded session')
+            return
+        low, high = self.price_band
+        db.execute("""CREATE TABLE IF NOT EXISTS bounded_session_config(
+            symbol TEXT PRIMARY KEY, low_tick BIGINT NOT NULL,
+            high_tick BIGINT NOT NULL, max_unique_ids BIGINT NOT NULL)""")
+        existing = db.execute(
+            "SELECT low_tick,high_tick,max_unique_ids FROM bounded_session_config "
+            "WHERE symbol='SIM'").fetchone()
+        config = (low, high, MAX_SESSION_UNIQUE_IDS)
+        if existing is not None:
+            stored = tuple(existing[k] for k in (
+                'low_tick', 'high_tick', 'max_unique_ids'))
+            if stored != config:
+                raise RuntimeError('existing SIM session price band or ID limit mismatch')
+        else:
+            # Safe migration of an older demo only if *all* committed limit
+            # prices and order IDs fall inside the new bounded domain.
+            bad = db.execute(
+                "SELECT 1 FROM commands WHERE kind='N' "
+                "AND (price < ? OR price > ?) LIMIT 1",
+                (low, high)).fetchone()
+            if bad is not None:
+                raise RuntimeError('existing order history is outside bounded matcher domain')
+            db.execute(
+                "INSERT INTO bounded_session_config "
+                "(symbol,low_tick,high_tick,max_unique_ids) VALUES('SIM',?,?,?)",
+                config)
 
     @contextmanager
     def tx(self):
@@ -114,6 +166,15 @@ class Exchange:
         if any(not isinstance(x,int) or isinstance(x,bool) or x<=0 for x in (price,quantity)) or price>=MAX or quantity>=MAX or price*quantity>=MAX:
             raise TradingError('invalid or overflowing price/quantity',422)
 
+    def _matcher_environment(self):
+        if not getattr(self, 'bounded_default', False):
+            return os.environ.copy()
+        env = os.environ.copy()
+        low, high = self.price_band
+        env['TRADELOOP_PRICE_LOW'] = str(low)
+        env['TRADELOOP_PRICE_HIGH'] = str(high)
+        return env
+
     def matcher(self, db, command):
         previous = self.rows(db,'SELECT * FROM commands ORDER BY seq')
         if command['kind']=='N' and previous and previous[-1]['order_id']==command['order_id'] and previous[-1]['kind']=='N':
@@ -134,7 +195,7 @@ class Exchange:
                 result = subprocess.run(
                     [self.binary, '--skip-output', str(len(previous))],
                     input=script, text=True, capture_output=True, timeout=8,
-                    check=True,
+                    check=True, env=self._matcher_environment(),
                 )
             except (subprocess.TimeoutExpired, subprocess.CalledProcessError,
                     OSError) as exc:
@@ -159,6 +220,10 @@ class Exchange:
         if not isinstance(request_key,str) or not request_key or len(request_key)>100:
             raise TradingError('invalid idempotency key',422)
         self.validate_amount(price,quantity)
+        if getattr(self, 'bounded_default', False):
+            low, high = self.price_band
+            if not low <= price <= high:
+                raise TradingError('price outside band',422)
         finger=hashlib.sha256(f'{account}|{request_key}|{side}|{price}|{quantity}'.encode()).hexdigest()
         with self.tx() as db:
             existing=db.execute('SELECT * FROM orders WHERE account=? AND request_key=?',(account,request_key)).fetchone()
@@ -188,7 +253,16 @@ class Exchange:
             db.execute(f'UPDATE accounts SET {col}={col}+? WHERE id=?',(required,account))
             event=self.matcher(db,{'kind':'N','order_id':order_id,'side':'B' if side=='buy' else 'S','price':price,'quantity':quantity})
             # New command already present in SQLite; matcher() included it once in previous.
-            if not event.get('accepted'): raise TradingError('matcher rejected admitted order',503)
+            if not event.get('accepted'):
+                reason = event.get('reason')
+                if getattr(self, 'bounded_default', False) and reason in (
+                    'resting capacity reached', 'trade buffer capacity too small',
+                    'session unique ID capacity reached',
+                    'order ID outside configured range', 'duplicate order ID',
+                    'limit price outside configured grid',
+                ):
+                    raise TradingError(reason, 409)
+                raise TradingError('matcher rejected admitted order',503)
             new_fills=[]
             for fill in event['trades']:
                 new_fills.append(self.settle(db,fill))

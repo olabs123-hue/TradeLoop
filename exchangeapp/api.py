@@ -34,6 +34,7 @@ class PlaceOrder(BaseModel):
     account: str
     request_key: str = Field(min_length=1,max_length=100)
     side: Literal['buy','sell']
+    symbol: Literal['SIM'] = 'SIM'  # only configured order book in this simulator
     price: int = Field(gt=0)
     quantity: int = Field(gt=0)
 

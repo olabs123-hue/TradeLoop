@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 from exchangeapp.core import Exchange,TradingError
 from exchangeapp.api import create_app
 
-MATCHER=str(Path(__file__).resolve().parents[1]/'build'/'matching_session')
+MATCHER=str(Path(__file__).resolve().parents[1]/'build'/'bounded_matching_session')
 
 def make(tmp_path): return Exchange(str(tmp_path/'full.sqlite3'), MATCHER)
 

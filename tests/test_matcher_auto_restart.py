@@ -72,3 +72,28 @@ def test_matching_retries_range_restricted(tmp_path):
     for value in (-1, 2, True, "1"):
         with pytest.raises(ValueError, match="matcher_retries"):
             Exchange(str(tmp_path / "ignored.sqlite"), matcher_retries=value)
+
+def test_bounded_wrapper_identity_restricted_to_disposable_lab(tmp_path, monkeypatch):
+    from exchangeapp.pg_core import PostgresExchange
+    wrapper = tmp_path / "fake-wrapper"
+    wrapper.write_text("not a real executable")
+    for opt_in, retry in ((None, 1), (None, 0)):
+        if opt_in is None:
+            monkeypatch.delenv("TRADELOOP_DISPOSABLE_INTEGRATION", raising=False)
+        else:
+            monkeypatch.setenv("TRADELOOP_DISPOSABLE_INTEGRATION", opt_in)
+        with pytest.raises(ValueError, match="disposable integration"):
+            PostgresExchange("postgresql://invalid-host/tradeloop",
+                             str(wrapper), matcher_retries=retry,
+                             matcher_mode="bounded")
+
+
+def test_forbidden_wrapper_mode_is_rejected_before_db_contact(tmp_path, monkeypatch):
+    from exchangeapp.pg_core import PostgresExchange
+    wrapper = tmp_path / "fake-wrapper"
+    wrapper.write_text("not a real executable")
+    monkeypatch.setenv("TRADELOOP_DISPOSABLE_INTEGRATION", "1")
+    with pytest.raises(ValueError, match="disposable integration"):
+        PostgresExchange("postgresql://invalid-host/tradeloop",
+                         str(wrapper), matcher_retries=1,
+                         matcher_mode="legacy")

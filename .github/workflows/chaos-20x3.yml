@@ -1,0 +1,80 @@
+name: TradeLoop extended bounded-default chaos 20x3
+on:
+  pull_request:
+    paths:
+      - 'exchangeapp/core.py'
+      - 'exchangeapp/pg_core.py'
+      - 'tests/pg_bounded_auto_matcher_restarts.py'
+      - 'tests/pg_consumer_recovery_repeatability.py'
+      - 'tests/pg_consumer_crash.py'
+      - 'tests/pg_auto_restart_lab.py'
+      - 'tools/chaos_20x3_acceptance.py'
+      - 'tests/test_chaos_20x3_acceptance.py'
+      - '.github/workflows/chaos-20x3.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  extended:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile preallocated default C++ matching engine
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+      - name: Install disposable PostgreSQL/Kafka clients
+        run: python -m pip install -r exchangeapp/requirements.txt
+      - name: Reject fabricated or missing 20-trial evidence
+        run: python -m pytest tests/test_chaos_20x3_acceptance.py tests/test_consumer_recovery_repeatability.py tests/test_matcher_auto_restart.py -q
+      - name: Start fresh disposable PostgreSQL and Redpanda
+        run: |
+          docker compose -f compose.full.yml up -d --wait postgres redpanda
+      - name: Create isolated lab Kafka topic
+        run: |
+          python - <<'PY'
+          from confluent_kafka.admin import AdminClient, NewTopic
+          from exchangeapp.pg_outbox import TOPIC
+          admin=AdminClient({'bootstrap.servers':'127.0.0.1:9092'})
+          admin.create_topics([NewTopic(TOPIC,1,1)],operation_timeout=20)[TOPIC].result(timeout=25)
+          print('PASS fresh disposable topic',TOPIC)
+          PY
+      - name: Kill bounded matcher child 20 times; verify automatic retry and ledger
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+        run: python -m tests.pg_bounded_auto_matcher_restarts --rounds 20
+      - name: Kill Kafka consumer 20 times; verify offset replay and deduplication
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+          KAFKA_BOOTSTRAP: '127.0.0.1:9092'
+        run: python -m tests.pg_consumer_recovery_repeatability --rounds 20
+      - name: Kill disposable PostgreSQL 20 times; verify controller restart and replay
+        env:
+          TRADELOOP_DISPOSABLE_INTEGRATION: '1'
+          TRADELOOP_PG_DSN: 'postgresql://tradeloop:tradeloop@localhost:5433/tradeloop'
+        run: python -m tests.pg_auto_restart_lab run --rounds 20
+      - name: Verify exact 60-fault matrix with no duplicate settlement effects
+        run: python -m tools.chaos_20x3_acceptance
+      - name: Archive measured actual recovery clocks and accounting results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaos-20x3-${{ github.run_id }}
+          path: |
+            benchmark-results/pg-bounded-auto-matcher-restarts.json
+            benchmark-results/pg-consumer-recovery-repeatability.json
+            benchmark-results/postgres-controller-restart.json
+            benchmark-results/chaos-20x3-acceptance.json
+          if-no-files-found: ignore
+      - name: Log failures from disposable services
+        if: failure()
+        run: docker compose -f compose.full.yml logs --tail 60 postgres redpanda
+      - name: Tear down disposable infrastructure
+        if: always()
+        run: docker compose -f compose.full.yml down -v

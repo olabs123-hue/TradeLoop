@@ -336,11 +336,11 @@ void indexed_bounded_tests() {
     assert(r.status == OrderStatus::Accepted && e.contains(6));
     assert(e.asks() == std::vector<Level>({{101, 1}}));
 }
-// 1,000 independent bounded-grid command sequences (40 operations each).
+// 10,000 independent bounded-grid command sequences (40 operations each).
 // This checks the actual allocation-free matching implementation against the
 // independent O(n) reference while keeping the price and ID bounds explicit.
 void indexed_reference_comparison() {
-    for (int round=0; round<1000; ++round) {
+    for (int round=0; round<10000; ++round) {
         std::mt19937_64 rng(0x1EDB00CULL +
             static_cast<std::uint64_t>(round) * 0x9e3779b97f4a7c15ULL);
         IndexedBoundedMatchingEngine indexed(256, 512, 80, 120);
@@ -349,7 +349,17 @@ void indexed_reference_comparison() {
         result.trades.reserve(256);
         OrderId next_id=1;
         for (int step=0; step<40; ++step) {
-            if (next_id>1 && rng()%5==0) {
+            if (step % 13 == 0) {
+                // Rejected price outside the book's configured 80..120 band
+                // must not mark the ID seen or alter resting/reference state.
+                const NewOrder out_of_band{
+                    next_id, Side::Buy, OrderType::Limit, 121, 1
+                };
+                indexed.submit_into(out_of_band, result);
+                assert(result.status == OrderStatus::Rejected);
+                assert(result.reason == "limit price outside configured grid");
+                assert(!indexed.contains(next_id));
+            } else if (next_id>1 && rng()%5==0) {
                 const auto id=1+rng()%(next_id-1);
                 assert(indexed.cancel(id)==reference.cancel(id));
             } else {
@@ -370,6 +380,128 @@ void indexed_reference_comparison() {
             assert(indexed.bids(100)==reference.levels(Side::Buy));
             assert(indexed.asks(100)==reference.levels(Side::Sell));
             assert(indexed.resting_order_count()==reference.resting.size());
+        }
+        // Every seed also exercises the resting-slot capacity boundary,
+        // verifies zero state changes on rejection, and reuses the rejected ID.
+        IndexedBoundedMatchingEngine capped(1, 3, 80, 120);
+        ReferenceBook capped_reference;
+        SubmitResult cap_result;
+        cap_result.trades.reserve(1);
+        capped.submit_into({1, Side::Sell, OrderType::Limit, 100, 1}, cap_result);
+        assert(cap_result.status == OrderStatus::Accepted);
+        assert(cap_result.trades == capped_reference.submit(
+            {1, Side::Sell, OrderType::Limit, 100, 1}).trades);
+        capped.submit_into({2, Side::Sell, OrderType::Limit, 102, 1}, cap_result);
+        assert(cap_result.status == OrderStatus::Rejected);
+        assert(cap_result.reason == "resting capacity reached");
+        assert(capped.asks() == capped_reference.levels(Side::Sell));
+        capped.submit_into({2, Side::Buy, OrderType::Market, 0, 1}, cap_result);
+        const auto market_ref = capped_reference.submit(
+            {2, Side::Buy, OrderType::Market, 0, 1});
+        assert(cap_result.status == market_ref.status);
+        assert(cap_result.trades == market_ref.trades);
+        assert(capped.resting_order_count() == 0);
+        assert(!capped.cancel(1) && !capped_reference.cancel(1));
+    }
+}
+
+void indexed_default_rejection_boundaries() {
+    // The actual bounded executable uses a 1..4096 tick collar, 512
+    // resting slots, 100000 IDs, and a 512-trade preallocated result buffer.
+    IndexedBoundedMatchingEngine engine(2, 100000, 95, 105);
+    SubmitResult result;
+    result.trades.reserve(2);
+    result.reason.reserve(128);
+    engine.submit_into({100000, Side::Sell, OrderType::Limit, 100, 1}, result);
+    assert(result.status == OrderStatus::Accepted);
+    engine.submit_into({100001, Side::Buy, OrderType::Limit, 100, 1}, result);
+    assert(result.status == OrderStatus::Rejected &&
+           result.reason == "order ID outside configured range");
+    engine.submit_into({1, Side::Buy, OrderType::Limit, 106, 1}, result);
+    assert(result.status == OrderStatus::Rejected &&
+           result.reason == "limit price outside configured grid");
+    engine.submit_into({1, Side::Sell, OrderType::Limit, 100, 1}, result);
+    assert(result.status == OrderStatus::Accepted);
+    engine.submit_into({2, Side::Sell, OrderType::Limit, 104, 1}, result);
+    assert(result.status == OrderStatus::Rejected &&
+           result.reason == "resting capacity reached");
+    assert(engine.resting_order_count() == 2 && !engine.contains(2));
+    assert(engine.contains(100000) && engine.contains(1));
+
+    IndexedBoundedMatchingEngine short_buffer(2, 100000, 95, 105);
+    SubmitResult tiny;
+    tiny.trades.reserve(1);
+    tiny.reason.reserve(128);
+    short_buffer.submit_into({1, Side::Sell, OrderType::Limit, 100, 1}, tiny);
+    assert(tiny.status == OrderStatus::Rejected &&
+           tiny.reason == "trade buffer capacity too small");
+    assert(short_buffer.resting_order_count() == 0);
+    assert(!short_buffer.contains(1));
+    tiny.trades.reserve(2);
+    short_buffer.submit_into({1, Side::Sell, OrderType::Limit, 100, 1}, tiny);
+    assert(tiny.status == OrderStatus::Accepted);
+}
+
+void sparse_external_order_id_tests() {
+    // Distinct arbitrary 64-bit IDs occupy a preallocated fixed-size hash
+    // table; resting slots recycle but historic IDs remain forbidden.
+    IndexedBoundedMatchingEngine indexed(2, 3, 95, 105, true);
+    SubmitResult r;
+    r.trades.reserve(2);
+    r.reason.reserve(128);
+    constexpr OrderId huge = (1ULL << 62);
+    constexpr OrderId next = huge + 12345;
+    constexpr OrderId third = huge + 90000;
+    constexpr OrderId fourth = huge + 90001;
+    indexed.submit_into({huge, Side::Sell, OrderType::Limit, 100, 2}, r);
+    assert(r.status == OrderStatus::Accepted && indexed.contains(huge));
+    indexed.submit_into({next, Side::Buy, OrderType::Limit, 100, 1}, r);
+    assert(r.status == OrderStatus::Accepted && r.trades.size() == 1);
+    assert(r.trades[0].maker_id == huge && r.trades[0].taker_id == next);
+    assert(indexed.cancel(huge) && !indexed.cancel(huge));
+    indexed.submit_into({huge, Side::Sell, OrderType::Limit, 100, 1}, r);
+    assert(r.status == OrderStatus::Rejected && r.reason == "duplicate order ID");
+    indexed.submit_into({third, Side::Sell, OrderType::Limit, 102, 1}, r);
+    assert(r.status == OrderStatus::Accepted && indexed.contains(third));
+    indexed.submit_into({fourth, Side::Sell, OrderType::Limit, 103, 1}, r);
+    assert(r.status == OrderStatus::Rejected &&
+           r.reason == "session unique ID capacity reached");
+    assert(!indexed.contains(fourth));
+    assert(indexed.cancel(third));
+    indexed.submit_into({fourth, Side::Sell, OrderType::Limit, 103, 1}, r);
+    assert(r.status == OrderStatus::Rejected &&
+           r.reason == "session unique ID capacity reached");
+}
+
+void sparse_external_reference_sequences() {
+    for (int seed = 0; seed < 200; ++seed) {
+        std::mt19937_64 rng(0x5A9EULL + static_cast<std::uint64_t>(seed));
+        IndexedBoundedMatchingEngine actual(256, 512, 90, 110, true);
+        ReferenceBook reference;
+        SubmitResult result;
+        result.trades.reserve(256);
+        result.reason.reserve(128);
+        const OrderId base = (1ULL << 56) + static_cast<OrderId>(seed) * 1024;
+        OrderId next = base;
+        for (int j = 0; j < 40; ++j) {
+            if (j > 0 && rng() % 4 == 0) {
+                const OrderId id = base + (rng() % (next-base));
+                assert(actual.cancel(id) == reference.cancel(id));
+            } else {
+                const NewOrder order{
+                    next++, rng() % 2 ? Side::Buy : Side::Sell,
+                    rng() % 6 == 0 ? OrderType::Market : OrderType::Limit,
+                    static_cast<Price>(95 + rng() % 11),
+                    static_cast<Quantity>(1 + rng() % 5)
+                };
+                actual.submit_into(order, result);
+                const auto expected = reference.submit(order);
+                assert(result.status == expected.status && result.trades == expected.trades);
+                assert(result.filled == expected.filled &&
+                       result.resting == expected.resting && result.canceled == expected.canceled);
+            }
+            assert(actual.bids(100) == reference.levels(Side::Buy));
+            assert(actual.asks(100) == reference.levels(Side::Sell));
         }
     }
 }
@@ -472,8 +604,11 @@ int main() {
     bounded_capacity_tests();
     bounded_reference_comparison();
     indexed_bounded_tests();
+    indexed_default_rejection_boundaries();
+    sparse_external_order_id_tests();
+    sparse_external_reference_sequences();
     indexed_reference_comparison();
     randomized_reference_comparison();
     thousand_randomized_sequences();
-    std::cout << "PASS: explicit cases + 1,000 independently seeded sequences (40,000 operations) + prior randomized oracle tests\n";
+    std::cout << "PASS: bounded 10000 seeded oracle sequences, 200 sparse 64-bit ID sequences, boundary and legacy oracle checks\n";
 }

@@ -48,6 +48,6 @@ target_link_libraries(journal_events PRIVATE tradeloop_journal)
 add_executable(matching_session tools/matching_session.cpp)
 target_link_libraries(matching_session PRIVATE tradeloop_engine)
 
-# Explicitly opt-in bounded indexed matcher, never replaces the default executable.
+# Default bounded indexed matcher for local fictional-money simulator. Legacy matching_session remains opt-in.
 add_executable(bounded_matching_session tools/bounded_matching_session.cpp)
 target_link_libraries(bounded_matching_session PRIVATE tradeloop_engine)

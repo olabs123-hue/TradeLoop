@@ -12,6 +12,7 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <stdexcept>
 using namespace tradeloop;
 
 // Count global C++ new/new[] only inside bounded matching operations.
@@ -33,7 +34,7 @@ void operator delete(void* ptr, std::size_t) noexcept { std::free(ptr); }
 void operator delete[](void* ptr, std::size_t) noexcept { std::free(ptr); }
 
 // Opt-in bounded grid; same newline JSON contract as matching_session.
-// Explicitly limited: 512 resting slots, max order ID 100000, ticks 1..4096.
+// 512 resting slots, up to 100000 distinct 64-bit external IDs, <=4096 price ticks.
 // Only choose this executable for experiments with known ID/price bounds.
 // --skip-output N processes the first N commands without serializing output,
 // then emits results of subsequent commands. The API uses N=history length,
@@ -53,9 +54,59 @@ int main(int argc, char** argv) {
         const auto parse = std::from_chars(value.data(),value.data()+value.size(),skip_output);
         if (parse.ec != std::errc{} || parse.ptr != value.data()+value.size()) return 2;
     }
-    IndexedBoundedMatchingEngine engine(512, 100000, 1, 4096);
+    const auto price_setting = [](const char* name, Price fallback) -> Price {
+        const char* setting = std::getenv(name);
+        if (!setting || !*setting) return fallback;
+        const std::string_view value(setting);
+        Price parsed{};
+        const auto result = std::from_chars(value.data(), value.data()+value.size(), parsed);
+        if (result.ec != std::errc{} || result.ptr != value.data()+value.size())
+            throw std::invalid_argument("invalid configured price band");
+        return parsed;
+    };
+    Price low = 1, high = 4096;
+    try {
+        low = price_setting("TRADELOOP_PRICE_LOW", 1);
+        high = price_setting("TRADELOOP_PRICE_HIGH", 4096);
+        if (low < 1 || high < low || high-low >= 4096)
+            throw std::invalid_argument("invalid price band width");
+    } catch (const std::invalid_argument&) {
+        std::cerr << "invalid price band configuration\n";
+        return 2;
+    }
+    // Narrow-capacity injection is explicitly limited to local acceptance tests.
+    // Normal executable always reserves 512 resting slots and 512 trade outputs.
+    std::size_t resting_limit = 512;
+    std::size_t trade_buffer_limit = 512;
+    const char* test_flag = std::getenv("TRADELOOP_TEST_REDUCED_CAPACITY");
+    const bool reduced_test = test_flag && std::string_view(test_flag) == "1";
+    const auto test_limit = [](const char* name, std::size_t fallback) {
+        const char* setting = std::getenv(name);
+        if (!setting || !*setting) return fallback;
+        const std::string_view value(setting);
+        std::size_t parsed{};
+        const auto result = std::from_chars(value.data(), value.data()+value.size(), parsed);
+        if (result.ec != std::errc{} || result.ptr != value.data()+value.size()
+            || parsed > 512 || parsed < 1)
+            throw std::invalid_argument("invalid test capacity setting");
+        return parsed;
+    };
+    try {
+        if (reduced_test) {
+            resting_limit = test_limit("TRADELOOP_TEST_RESTING_SLOTS", 512);
+            trade_buffer_limit = test_limit("TRADELOOP_TEST_TRADE_BUFFER", resting_limit);
+        } else if (std::getenv("TRADELOOP_TEST_RESTING_SLOTS") ||
+                   std::getenv("TRADELOOP_TEST_TRADE_BUFFER")) {
+            throw std::invalid_argument("test capacity requires explicit test flag");
+        }
+    } catch (const std::invalid_argument&) {
+        std::cerr << "invalid test capacity configuration\n";
+        return 2;
+    }
+    IndexedBoundedMatchingEngine engine(resting_limit, 100000, low, high, true);
     SubmitResult result;
-    result.trades.reserve(512);
+    result.trades.reserve(trade_buffer_limit);
+    result.reason.reserve(128); // prewarm rejection strings outside measured matching operations
     std::string op;
     std::size_t processed = 0;
     std::size_t submitted = 0;
@@ -96,7 +147,10 @@ int main(int argc, char** argv) {
                           << ",\"price\":" << trade.price
                           << ",\"quantity\":" << trade.quantity << "}";
             }
-            std::cout << "],\"resting\":" << result.resting
+            std::cout << "]";
+            if (result.status == OrderStatus::Rejected)
+                std::cout << ",\"reason\":\"" << result.reason << "\"";
+            std::cout << ",\"resting\":" << result.resting
                       << ",\"filled\":" << result.filled << "}\n";
             if (interactive) std::cout.flush();
         } else if (op == "C") {
@@ -129,6 +183,7 @@ int main(int argc, char** argv) {
         std::sort(submit_latencies_us.begin(), submit_latencies_us.end());
         const std::size_t rank = (submit_latencies_us.size()*99 + 99)/100 - 1;
         const double p99 = submit_latencies_us.at(rank);
+        const double p50 = submit_latencies_us.at((submit_latencies_us.size()+1)/2 - 1);
         const double throughput = total_us > 0.0
             ? static_cast<double>(submitted)*1000000.0/total_us : 0.0;
         std::cerr << std::fixed << std::setprecision(3)
@@ -136,6 +191,7 @@ int main(int argc, char** argv) {
                   << " canceled=" << cancel_commands
                   << " rejected=" << rejected
                   << " intercepted_new_calls=" << matching_allocations
+                  << " submit_p50_us=" << p50
                   << " submit_p99_us=" << p99
                   << " submit_calls_per_sec=" << throughput << "\n";
     }

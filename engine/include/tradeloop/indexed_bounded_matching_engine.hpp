@@ -1,8 +1,9 @@
 #pragma once
-// Experimental finite-price-grid matcher. All order book, price level,
-// index and FIFO storage allocated at construction; no global allocations
-// required on accepted submit/cancel when the caller preallocates trades.
-// NOT wired to TradeLoop authoritative APIs or durable journal.
+// Finite-price-grid matcher for the local simulation's bounded default path.
+// Book, FIFO queues, sparse external-ID index and resting slots are allocated
+// at construction. No C++ global new/new[] is required inside submit/cancel
+// when the caller reserves its trade and rejection buffers.
+// This does not cover API, Kafka, SQL, JSON or other platform allocations.
 #include "tradeloop/matching_engine.hpp"
 #include <algorithm>
 #include <cstddef>
@@ -15,10 +16,15 @@ namespace tradeloop {
 class IndexedBoundedMatchingEngine {
 public:
     IndexedBoundedMatchingEngine(std::size_t max_resting, std::size_t max_order_id,
-                                 Price lowest_tick, Price highest_tick)
+                                 Price lowest_tick, Price highest_tick,
+                                 bool sparse_external_ids = false)
         : slots_(capacity(max_resting)),
-          seen_(id_capacity(max_order_id) + 1, 0),
-          by_id_(max_order_id + 1, max_resting),
+          seen_(sparse_external_ids ? 0 : id_capacity(max_order_id) + 1, 0),
+          by_id_(sparse_external_ids ? 0 : max_order_id + 1, max_resting),
+          sparse_external_ids_(sparse_external_ids),
+          sparse_id_limit_(id_capacity(max_order_id)),
+          sparse_keys_(sparse_external_ids ? sparse_table_size(max_order_id) : 0, 0),
+          sparse_slots_(sparse_external_ids ? sparse_table_size(max_order_id) : 0, max_resting),
           bids_(price_count(lowest_tick, highest_tick), {max_resting, max_resting}),
           asks_(price_count(lowest_tick, highest_tick), {max_resting, max_resting}),
           low_(lowest_tick), high_(highest_tick) {
@@ -33,12 +39,16 @@ public:
             out.reason = "invalid order";
             return;
         }
-        if (order.id >= seen_.size()) {
+        if (!sparse_external_ids_ && order.id >= seen_.size()) {
             out.reason = "order ID outside configured range";
             return;
         }
-        if (seen_[static_cast<std::size_t>(order.id)]) {
+        if (already_seen(order.id)) {
             out.reason = "duplicate order ID";
+            return;
+        }
+        if (sparse_external_ids_ && sparse_used_ >= sparse_id_limit_) {
+            out.reason = "session unique ID capacity reached";
             return;
         }
         if (order.type == OrderType::Limit &&
@@ -65,7 +75,7 @@ public:
                 return;
             }
         }
-        seen_[static_cast<std::size_t>(order.id)] = 1;
+        remember_id(order.id);
         out.status = OrderStatus::Accepted;
         Quantity remaining = order.quantity;
         while (remaining) {
@@ -85,7 +95,7 @@ public:
             free_slots_.pop_back();
             auto& slot = slots_[slot_id];
             slot = {true, order.id, order.side, order.price, remaining, slots_.size(), slots_.size()};
-            by_id_[static_cast<std::size_t>(order.id)] = slot_id;
+            set_slot(order.id, slot_id);
             append(slot_id);
             out.resting = remaining;
         } else {
@@ -95,13 +105,12 @@ public:
 
     bool cancel(OrderId id) noexcept {
         if (!contains(id)) return false;
-        release(by_id_[static_cast<std::size_t>(id)]);
+        release(lookup_slot(id));
         return true;
     }
 
     bool contains(OrderId id) const noexcept {
-        return id > 0 && id < by_id_.size() &&
-               by_id_[static_cast<std::size_t>(id)] != slots_.size();
+        return id > 0 && lookup_slot(id) != slots_.size();
     }
 
     std::size_t resting_order_count() const noexcept {
@@ -129,6 +138,11 @@ private:
     std::vector<Slot> slots_;
     std::vector<unsigned char> seen_;
     std::vector<std::size_t> by_id_;
+    bool sparse_external_ids_{false};
+    std::size_t sparse_id_limit_{};
+    std::size_t sparse_used_{0};
+    std::vector<OrderId> sparse_keys_;
+    std::vector<std::size_t> sparse_slots_;
     std::vector<PriceQueue> bids_, asks_;
     std::vector<std::size_t> free_slots_;
     Price low_, high_;
@@ -141,6 +155,50 @@ private:
     static std::size_t id_capacity(std::size_t value) {
         if (value < 1 || value > 1000000) throw std::invalid_argument("max order id 1..1000000");
         return value;
+    }
+    static std::size_t sparse_table_size(std::size_t limit) {
+        // A power-of-two linear-probe table at <= 50% occupancy. 0 denotes
+        // empty key; accepted order IDs must always be strictly positive.
+        std::size_t size = 2;
+        while (size < limit * 2) size <<= 1;
+        return size;
+    }
+    static std::uint64_t hash_id(std::uint64_t x) noexcept {
+        x ^= x >> 30;
+        x *= 0xbf58476d1ce4e5b9ULL;
+        x ^= x >> 27;
+        x *= 0x94d049bb133111ebULL;
+        return x ^ (x >> 31);
+    }
+    std::size_t sparse_index(OrderId id) const noexcept {
+        const auto mask = sparse_keys_.size() - 1;
+        std::size_t pos = static_cast<std::size_t>(hash_id(id)) & mask;
+        while (sparse_keys_[pos] != 0 && sparse_keys_[pos] != id)
+            pos = (pos + 1) & mask;
+        return pos;
+    }
+    bool already_seen(OrderId id) const noexcept {
+        return sparse_external_ids_ ? sparse_keys_[sparse_index(id)] == id
+            : seen_[static_cast<std::size_t>(id)] != 0;
+    }
+    void remember_id(OrderId id) noexcept {
+        if (sparse_external_ids_) {
+            sparse_keys_[sparse_index(id)] = id;
+            ++sparse_used_;
+        } else {
+            seen_[static_cast<std::size_t>(id)] = 1;
+        }
+    }
+    std::size_t lookup_slot(OrderId id) const noexcept {
+        if (sparse_external_ids_) {
+            const auto entry = sparse_index(id);
+            return sparse_keys_[entry] == id ? sparse_slots_[entry] : slots_.size();
+        }
+        return id < by_id_.size() ? by_id_[static_cast<std::size_t>(id)] : slots_.size();
+    }
+    void set_slot(OrderId id, std::size_t slot) noexcept {
+        if (sparse_external_ids_) sparse_slots_[sparse_index(id)] = slot;
+        else by_id_[static_cast<std::size_t>(id)] = slot;
     }
     static std::size_t price_count(Price low, Price high) {
         if (low < 1 || high < low || high - low >= 4096)
@@ -183,7 +241,7 @@ private:
         else slots_[node.prev].next = node.next;
         if (node.next == slots_.size()) q.tail = node.prev;
         else slots_[node.next].prev = node.prev;
-        by_id_[static_cast<std::size_t>(node.id)] = slots_.size();
+        set_slot(node.id, slots_.size());
         node.active = false;
         free_slots_.push_back(index); // capacity reserved at construction
     }

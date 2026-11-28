@@ -38,7 +38,12 @@ def test_bounded_only_rejects_explicit_domain_exhaustion():
     # Never silently change semantics for IDs / tick prices outside the
     # documented finite grid. A rejected ID remains available for later use.
     a = execute(BOUNDED, ["N 1 S 4097 1", "N 1 S 100 1", "N 100001 B 101 1"])
-    assert [r["accepted"] for r in a] == [False, True, False]
+    assert [r["accepted"] for r in a] == [False, True, True]
+    # Sparse external 64-bit IDs do not index huge numeric arrays.
+    b = execute(BOUNDED, ["N 4503599627370496 S 99 1",
+                          "N 4503599627370496 S 99 1"])
+    assert b[0]["accepted"] and not b[1]["accepted"]
+    assert b[1]["reason"] == "duplicate order ID"
 
 
 def test_optin_path_runs_same_fake_money_exchange(tmp_path):
