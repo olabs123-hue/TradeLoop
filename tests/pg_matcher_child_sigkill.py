@@ -21,7 +21,7 @@ from exchangeapp.invariants import audit
 from exchangeapp.pg_core import PostgresExchange
 
 DSN = os.environ.get("TRADELOOP_PG_DSN", "")
-MATCHER = str(Path(__file__).resolve().parents[1] / "build" / "matching_session")
+MATCHER = str(Path(__file__).resolve().parents[1] / "build" / "bounded_matching_session")
 
 
 def run():
@@ -64,7 +64,7 @@ def run():
             encoding="utf-8",
         )
         wrapper.chmod(0o700)
-        dying = PostgresExchange(isolated_dsn, str(wrapper))
+        dying = PostgresExchange(isolated_dsn, str(wrapper), matcher_mode='bounded')
         # Common timing boundary: start of the failed request, not SIGKILL instant.
         failed_request_started = time.monotonic()
         try:
