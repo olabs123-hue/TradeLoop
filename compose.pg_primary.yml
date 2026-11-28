@@ -5,7 +5,7 @@ services:
     ports: ["127.0.0.1:8011:8000"]
     environment:
       TRADELOOP_PRIMARY_DSN: postgresql://tradeloop:tradeloop@postgres:5432/tradeloop
-      TRADELOOP_MATCHER: /app/build/matching_session
+      TRADELOOP_MATCHER: /app/build/bounded_matching_session
       TRADELOOP_DEMO_TOKEN: ${TRADELOOP_DEMO_TOKEN:-}
     depends_on:
       postgres: {condition: service_healthy}
