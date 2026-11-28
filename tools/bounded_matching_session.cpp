@@ -77,6 +77,7 @@ int main(int argc, char** argv) {
     IndexedBoundedMatchingEngine engine(512, 100000, low, high);
     SubmitResult result;
     result.trades.reserve(512);
+    result.reason.reserve(128); // prewarm rejection strings outside measured matching operations
     std::string op;
     std::size_t processed = 0;
     std::size_t submitted = 0;
@@ -153,6 +154,7 @@ int main(int argc, char** argv) {
         std::sort(submit_latencies_us.begin(), submit_latencies_us.end());
         const std::size_t rank = (submit_latencies_us.size()*99 + 99)/100 - 1;
         const double p99 = submit_latencies_us.at(rank);
+        const double p50 = submit_latencies_us.at((submit_latencies_us.size()+1)/2 - 1);
         const double throughput = total_us > 0.0
             ? static_cast<double>(submitted)*1000000.0/total_us : 0.0;
         std::cerr << std::fixed << std::setprecision(3)
@@ -160,6 +162,7 @@ int main(int argc, char** argv) {
                   << " canceled=" << cancel_commands
                   << " rejected=" << rejected
                   << " intercepted_new_calls=" << matching_allocations
+                  << " submit_p50_us=" << p50
                   << " submit_p99_us=" << p99
                   << " submit_calls_per_sec=" << throughput << "\n";
     }
