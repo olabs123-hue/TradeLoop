@@ -91,10 +91,13 @@ class PostgresExchange(Exchange):
         self._timing_callback = timing_callback
         # Explicit opt-in pool; never created implicitly. Caller owns its lifecycle.
         self._connection_pool = connection_pool
+        from .price_bands import configured_band, is_bounded_binary
+        self.price_band = configured_band()
         self.path = dsn
         self.dsn = dsn
         self.binary = str(matching_binary or os.environ.get(
-            'TRADELOOP_MATCHER', './build/matching_session'))
+            'TRADELOOP_MATCHER', './build/bounded_matching_session'))
+        self.bounded_default = is_bounded_binary(self.binary)
         if not Path(self.binary).is_file():
             raise RuntimeError('compiled C++ matcher required')
         with self.tx() as db:
