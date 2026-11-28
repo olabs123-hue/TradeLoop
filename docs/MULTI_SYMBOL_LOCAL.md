@@ -15,11 +15,11 @@ python -m pip install -r exchangeapp/requirements.txt
 mkdir -p .local-symbol-sessions
 chmod 700 .local-symbol-sessions
 export TRADELOOP_MULTI_ROOT="$(pwd)/.local-symbol-sessions"
-export TRADELOOP_SYMBOL_BANDS='{"ALFA":[90,110],"BETA":[190,210]}'
+export TRADELOOP_SYMBOL_BANDS='{"ALFA":{"reference_tick":100,"radius_ticks":10},"BETA":{"reference_tick":200,"radius_ticks":10}}'
 uvicorn exchangeapp.api_symbols:make_app --factory --host 127.0.0.1 --port 8015
 ```
 
-Use `/api/symbols` to inspect the two configured bands. For example, `POST /api/markets/ALFA/accounts` seeds a fictional account only in ALFA, `POST /api/markets/ALFA/orders` submits an ALFA order, and `POST /api/markets/ALFA/orders/{order_id}/cancel?account=buyer` cancels it. BETA has its own equivalent endpoints, accounts, IDs and money. Use `/api/markets/ALFA/replay-audit` and `/api/markets/ALFA/invariant-audit` to verify one symbol.
+Each symbol's price collar is a **reference price ± N integer ticks**, supplied as `reference_tick` and `radius_ticks`. A direct `[low_tick,high_tick]` pair is also accepted for deterministic lab fixtures. The resulting book width must not exceed 4096 positive ticks.\n\nUse `/api/symbols` to inspect the two configured bands. For example, `POST /api/markets/ALFA/accounts` seeds a fictional account only in ALFA, `POST /api/markets/ALFA/orders` submits an ALFA order, and `POST /api/markets/ALFA/orders/{order_id}/cancel?account=buyer` cancels it. BETA has its own equivalent endpoints, accounts, IDs and money. Use `/api/markets/ALFA/replay-audit` and `/api/markets/ALFA/invariant-audit` to verify one symbol.
 
 An order outside that symbol's band fails with HTTP 422 `price outside band` before matcher/ledger mutation. The band is fixed at first use and stored in that symbol's SQLite database. Restarting with a different band for an existing database refuses startup; create a deliberately new, isolated session instead. Valid symbols are uppercase ASCII letter followed by up to 11 uppercase alphanumeric characters; 1–16 symbols are supported in this opt-in local service, each with 1–4096 positive integer tick prices.
 
