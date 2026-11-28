@@ -72,6 +72,22 @@ jobs:
           set -eu
           CID=$(docker compose -f compose.full.yml -f compose.pg-observer.yml ps -q pg-observer)
           export CID
+          # Docker restart policy activates only after a container has stayed
+          # running for ~10 seconds; do not inject a premature SIGKILL.
+          python - <<'PY'
+          import datetime,os,subprocess,time
+          cid=os.environ.get('CID','')
+          # CID is exported below for the Python child and is not secret.
+          if not cid: raise AssertionError('missing observer container id')
+          started=subprocess.check_output(
+              ['docker','inspect','--format','{{.State.StartedAt}}',cid],
+              text=True).strip()
+          started_dt=datetime.datetime.fromisoformat(started.replace('Z','+00:00'))
+          elapsed=(datetime.datetime.now(datetime.timezone.utc)-started_dt).total_seconds()
+          if elapsed<12:
+              time.sleep(12-elapsed)
+          print('Observer ran for >=12 seconds before fault injection')
+          PY
           docker exec "$CID" sh -c 'kill -9 1' || true
           python - <<'PY'
           import os,subprocess,time
