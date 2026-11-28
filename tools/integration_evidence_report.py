@@ -1,4 +1,4 @@
-"""Fail-closed CV evidence aggregator for disposable integration artifacts.
+"""Fail-closed integration evidence aggregator for disposable integration artifacts.
 
 Reports experiment-specific values; never collapses unlike failure modes into a
 fake service recovery SLO, or prototype C++ timings into end-to-end performance.

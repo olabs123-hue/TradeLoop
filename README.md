@@ -89,7 +89,7 @@ docker compose -f compose.full.yml up --build -d
 
 Do not publish a running instance while it is unauthenticated. This is a learning/demo system, not an exchange, custody service or secure production application.
 
-[Historical measurements and limitations](docs/CV_EVIDENCE.md) — experiment history, with newer results in the verified evidence summary.
+[Historical measurements and limitations](docs/ENGINEERING_EVIDENCE.md) — experiment history, with newer results in the verified evidence summary.
 
 The terminal includes a sandboxed **Test isolated SIGKILL recovery** control that runs actual child-process kills in a temporary database. It never modifies the main demo accounts and does not emulate Kafka/Postgres outages.
 

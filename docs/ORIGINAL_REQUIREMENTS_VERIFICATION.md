@@ -1,4 +1,4 @@
-# TradeLoop — original six-bullet CV acceptance gate
+# TradeLoop — original requirements verification
 
 The proposed CV text is a **target**, not a statement of completed production engineering. This report maps each requested claim to independently inspectable evidence. Financial activity is fictional.
 
