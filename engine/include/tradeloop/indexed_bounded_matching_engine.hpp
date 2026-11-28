@@ -1,8 +1,9 @@
 #pragma once
-// Experimental finite-price-grid matcher. All order book, price level,
-// index and FIFO storage allocated at construction; no global allocations
-// required on accepted submit/cancel when the caller preallocates trades.
-// NOT wired to TradeLoop authoritative APIs or durable journal.
+// Finite-price-grid matcher for the local simulation's bounded default path.
+// Book, FIFO queues, sparse external-ID index and resting slots are allocated
+// at construction. No C++ global new/new[] is required inside submit/cancel
+// when the caller reserves its trade and rejection buffers.
+// This does not cover API, Kafka, SQL, JSON or other platform allocations.
 #include "tradeloop/matching_engine.hpp"
 #include <algorithm>
 #include <cstddef>
