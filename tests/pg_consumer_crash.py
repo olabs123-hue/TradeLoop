@@ -165,6 +165,7 @@ def run(suffix=""):
         "consumer_group": group,
         "projection_schema": schema,
         "child_kill_to_full_reconciliation_seconds": round((time.monotonic_ns() - killed_at) / 1e9, 6),
+        "fault_initiation_to_verified_recovery_seconds": round((time.monotonic_ns() - started) / 1e9, 6),
         "target_fill":target,
         "actual_sigkill":True,
         "ledger_postings_per_fill":4,
