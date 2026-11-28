@@ -18,8 +18,8 @@ public:
                                  Price lowest_tick, Price highest_tick,
                                  bool sparse_external_ids = false)
         : slots_(capacity(max_resting)),
-          seen_(id_capacity(max_order_id) + 1, 0),
-          by_id_(max_order_id + 1, max_resting),
+          seen_(sparse_external_ids ? 0 : id_capacity(max_order_id) + 1, 0),
+          by_id_(sparse_external_ids ? 0 : max_order_id + 1, max_resting),
           sparse_external_ids_(sparse_external_ids),
           sparse_id_limit_(id_capacity(max_order_id)),
           sparse_keys_(sparse_external_ids ? sparse_table_size(max_order_id) : 0, 0),
