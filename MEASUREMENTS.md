@@ -29,18 +29,18 @@ Only actual **post-CI** numbers belong in the final CV. Matching-only throughput
 
 The C++ reference-model acceptance runs 10,000 seeded 40-command bounded-grid sequences (including market orders, cancels, band rejection and capacity rejection), plus 200 additional seeded sparse 64-bit external-ID sequences and explicit trade-buffer/unique-ID-capacity tests. The same committed-event ledger and replay integrations must pass before the pull request can be merged.
 
-## Verified five-run CI measurement — 28 November 2026
+## Verified sparse external-ID default — five-run CI measurement (28 November 2026)
 
-Historical source before the sparse-ID implementation: [C++ engine profiling workflow 46097433054](https://github.com/olabs123-hue/TradeLoop/actions/runs/46097433054). **These timing numbers precede the sparse external-ID change; use the latest PR #48 head workflow for current performance after it passes.**
+Source: [C++ engine profiling workflow 46098129076](https://github.com/olabs123-hue/TradeLoop/actions/runs/46098129076). This workflow ran **after enabling the new sparse 64-bit external-ID map** in the bounded default executable, and uploaded `default-bounded-5run.json`.
 
 | Metric | Median | Minimum | Maximum |
 |---|---:|---:|---:|
-| Matching submit p50 | **2.524 µs** | 2.524 µs | 2.525 µs |
-| Matching submit p99 | **6.092 µs** | 2.604 µs | 6.543 µs |
-| Matching-only submissions/s | **494,925** | 479,800 | 505,549 |
-| Intercepted C++ new/new[] in matching operations | **0** | 0 | 0 |
+| Matching submit p50 | **2.901 µs** | 2.886 µs | 2.937 µs |
+| Matching submit p99 | **3.306 µs** | 3.184 µs | 3.869 µs |
+| Matching-only submissions/s | **433,575** | 423,144 | 437,822 |
+| Intercepted C++ new/new[] during matching operations | **0** | 0 | 0 |
 
-Each of five independent fresh-process runs exercised 20,000 submitted orders and 5,000 cancels. Total: **100,000 submits and 25,000 cancels**. The widely varying per-run p99 illustrates normal CI host variability; no guarantee of a particular p99 on a different machine. These are only matching `submit_into` timings and do **not** include cancel latency in the throughput denominator, Python, database, Kafka, serialization, process replay or networking.
+Each of five fresh-process runs exercised 20,000 submissions and 5,000 cancellations. Total: **100,000 submits and 25,000 cancels**. The table is based on a passing sparse-ID profiling workflow, but a later commit must still pass all integration/chaos/replay gates before this PR is merge-ready. Matching-only throughput excludes cancellation operations, process launching, JSON, FastAPI, SQL, broker and network overhead. It is not a production throughput/SLO guarantee.
 
 ## Engineering decision: ID-to-slot and price-collar sketch
 
