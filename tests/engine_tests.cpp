@@ -349,7 +349,17 @@ void indexed_reference_comparison() {
         result.trades.reserve(256);
         OrderId next_id=1;
         for (int step=0; step<40; ++step) {
-            if (next_id>1 && rng()%5==0) {
+            if (step % 13 == 0) {
+                // Rejected price outside the book's configured 80..120 band
+                // must not mark the ID seen or alter resting/reference state.
+                const NewOrder out_of_band{
+                    next_id, Side::Buy, OrderType::Limit, 121, 1
+                };
+                indexed.submit_into(out_of_band, result);
+                assert(result.status == OrderStatus::Rejected);
+                assert(result.reason == "limit price outside configured grid");
+                assert(!indexed.contains(next_id));
+            } else if (next_id>1 && rng()%5==0) {
                 const auto id=1+rng()%(next_id-1);
                 assert(indexed.cancel(id)==reference.cancel(id));
             } else {
@@ -371,6 +381,27 @@ void indexed_reference_comparison() {
             assert(indexed.asks(100)==reference.levels(Side::Sell));
             assert(indexed.resting_order_count()==reference.resting.size());
         }
+        // Every seed also exercises the resting-slot capacity boundary,
+        // verifies zero state changes on rejection, and reuses the rejected ID.
+        IndexedBoundedMatchingEngine capped(1, 3, 80, 120);
+        ReferenceBook capped_reference;
+        SubmitResult cap_result;
+        cap_result.trades.reserve(1);
+        capped.submit_into({1, Side::Sell, OrderType::Limit, 100, 1}, cap_result);
+        assert(cap_result.status == OrderStatus::Accepted);
+        assert(cap_result.trades == capped_reference.submit(
+            {1, Side::Sell, OrderType::Limit, 100, 1}).trades);
+        capped.submit_into({2, Side::Sell, OrderType::Limit, 102, 1}, cap_result);
+        assert(cap_result.status == OrderStatus::Rejected);
+        assert(cap_result.reason == "resting capacity reached");
+        assert(capped.asks() == capped_reference.levels(Side::Sell));
+        capped.submit_into({2, Side::Buy, OrderType::Market, 0, 1}, cap_result);
+        const auto market_ref = capped_reference.submit(
+            {2, Side::Buy, OrderType::Market, 0, 1});
+        assert(cap_result.status == market_ref.status);
+        assert(cap_result.trades == market_ref.trades);
+        assert(capped.resting_order_count() == 0);
+        assert(!capped.cancel(1) && !capped_reference.cancel(1));
     }
 }
 
