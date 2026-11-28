@@ -28,9 +28,17 @@ def parse_symbol_bands(raw: str) -> dict[str,tuple[int,int]]:
     for name, limits in document.items():
         if not isinstance(name,str) or not SYMBOL.fullmatch(name):
             raise ValueError("invalid uppercase symbol")
-        if not isinstance(limits,list) or len(limits)!=2:
-            raise ValueError("each symbol needs [lowest_tick,highest_tick]")
-        result[name]=validate_band_pair(*limits)
+        if isinstance(limits,dict):
+            if set(limits) != {"reference_tick","radius_ticks"}:
+                raise ValueError("symbol collar needs reference_tick and radius_ticks")
+            ref, radius = limits["reference_tick"], limits["radius_ticks"]
+            if type(ref) is not int or type(radius) is not int or radius < 0:
+                raise ValueError("invalid reference/radius ticks")
+            result[name]=validate_band_pair(ref-radius, ref+radius)
+        elif isinstance(limits,list) and len(limits)==2:
+            result[name]=validate_band_pair(*limits)
+        else:
+            raise ValueError("each symbol needs [low,high] or reference +/- radius")
     return result
 
 
