@@ -146,4 +146,6 @@ The opt-in C++ price-grid matcher, PostgreSQL-authoritative Kafka projection, ev
 - `tests/pg_bot_latency.py` and `tests/pg_fault_matrix.py`: disposable CI-only bot projection-lag and precommit process-kill evidence, not production latency/recovery SLAs.
 - `exchangeapp/pg_metrics.py`: optional loopback-only Prometheus gauges for the reconciliation audit and committed Kafka consumer offset lag. Sample host-native config, Grafana dashboard and local alert rules are in `monitoring/`.
 
+**Local monitoring supervision:** [run a crash-restarting reconciliation watcher and inspect fsynced alert transitions](docs/LOCAL_MONITORING_SUPERVISION.md). This records local alerts and verifies a real child SIGKILL/restart; it does not provide remote notifications or keep the host running after shutdown.
+
 **Public deployment is still NOT APPROVED.** Do not advertise a live Render URL or production settlement guarantees without independent review and tested hosted service. This simulator uses fictional balances only.

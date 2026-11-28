@@ -8,7 +8,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import time
+from pathlib import Path
 import urllib.error
 import urllib.request
 
@@ -141,12 +143,34 @@ def poll_once(url: str, tracker: AlertTracker) -> dict:
     return tracker.observe(status, body)
 
 
+def append_local_event(path: Path, event: dict) -> None:
+    """Append transition with restrictive permissions and sync before return.
+
+    This is local filesystem recording, NOT a notification to an operator.
+    The containing directory must already exist; avoid silently changing
+    network destinations or creating directories in privileged locations.
+    """
+    if not path.is_absolute() or not path.parent.is_dir():
+        raise ValueError("alert event path must be absolute and parent must exist")
+    payload = (json.dumps(event, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "ab", closefd=False) as file:
+            file.write(payload)
+            file.flush()
+            os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Local-only TradeLoop alert evaluator")
     parser.add_argument("--url", default="http://127.0.0.1:9108/metrics")
     parser.add_argument("--seconds", type=int, default=30)
     parser.add_argument("--interval", type=float, default=5.0)
     parser.add_argument("--max-kafka-lag", type=int)
+    parser.add_argument("--events-path", type=Path, help="absolute local JSONL path for firing/resolved transitions only")
     args = parser.parse_args()
     if not 1 <= args.seconds <= 3600 or not 0.1 <= args.interval <= 60:
         parser.error("invalid bounded watcher duration or interval")
@@ -155,6 +179,14 @@ def main():
     while time.monotonic() < deadline:
         state = poll_once(args.url, tracker)
         print(json.dumps(state, sort_keys=True), flush=True)
+        if args.events_path is not None and state["transition"] in ("firing", "resolved"):
+            append_local_event(args.events_path, {
+                "kind": "reconciliation_alert",
+                "transition": state["transition"],
+                "reason": state["reason"],
+                "utc_epoch_seconds": round(time.time(), 3),
+                "notification_sent": False,
+            })
         time.sleep(args.interval)
 
 
