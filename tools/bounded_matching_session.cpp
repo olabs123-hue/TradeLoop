@@ -74,9 +74,38 @@ int main(int argc, char** argv) {
         std::cerr << "invalid price band configuration\n";
         return 2;
     }
-    IndexedBoundedMatchingEngine engine(512, 100000, low, high);
+    // Narrow-capacity injection is explicitly limited to local acceptance tests.
+    // Normal executable always reserves 512 resting slots and 512 trade outputs.
+    std::size_t resting_limit = 512;
+    std::size_t trade_buffer_limit = 512;
+    const char* test_flag = std::getenv("TRADELOOP_TEST_REDUCED_CAPACITY");
+    const bool reduced_test = test_flag && std::string_view(test_flag) == "1";
+    const auto test_limit = [](const char* name, std::size_t fallback) {
+        const char* setting = std::getenv(name);
+        if (!setting || !*setting) return fallback;
+        const std::string_view value(setting);
+        std::size_t parsed{};
+        const auto result = std::from_chars(value.data(), value.data()+value.size(), parsed);
+        if (result.ec != std::errc{} || result.ptr != value.data()+value.size()
+            || parsed > 512 || parsed < 1)
+            throw std::invalid_argument("invalid test capacity setting");
+        return parsed;
+    };
+    try {
+        if (reduced_test) {
+            resting_limit = test_limit("TRADELOOP_TEST_RESTING_SLOTS", 512);
+            trade_buffer_limit = test_limit("TRADELOOP_TEST_TRADE_BUFFER", resting_limit);
+        } else if (std::getenv("TRADELOOP_TEST_RESTING_SLOTS") ||
+                   std::getenv("TRADELOOP_TEST_TRADE_BUFFER")) {
+            throw std::invalid_argument("test capacity requires explicit test flag");
+        }
+    } catch (const std::invalid_argument&) {
+        std::cerr << "invalid test capacity configuration\n";
+        return 2;
+    }
+    IndexedBoundedMatchingEngine engine(resting_limit, 100000, low, high);
     SubmitResult result;
-    result.trades.reserve(512);
+    result.trades.reserve(trade_buffer_limit);
     result.reason.reserve(128); // prewarm rejection strings outside measured matching operations
     std::string op;
     std::size_t processed = 0;
