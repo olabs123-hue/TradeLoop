@@ -31,6 +31,13 @@ def test_default_executable_is_bounded_and_legacy_is_explicit_fallback(tmp_path,
     assert not y.bounded_default
 
 
+def test_legacy_fallback_cannot_reopen_existing_bounded_session(tmp_path):
+    path = str(tmp_path / "bound.sqlite3")
+    Exchange(path, str(BOUNDED))
+    with pytest.raises(RuntimeError, match="legacy matcher cannot reopen"):
+        Exchange(path, str(LEGACY))
+
+
 def test_http_price_band_preflight_and_atomicity(tmp_path, monkeypatch):
     monkeypatch.delenv("TRADELOOP_MATCHER", raising=False)
     monkeypatch.setenv("TRADELOOP_PRICE_LOW", "95")
