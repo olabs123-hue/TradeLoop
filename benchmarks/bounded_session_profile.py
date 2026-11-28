@@ -33,19 +33,21 @@ def run(binary: Path) -> dict:
     if (int(values["submitted"]) != 20000 or int(values["canceled"]) != 5000 or
         int(values["rejected"]) != 0 or int(values["intercepted_new_calls"]) != 0):
         raise AssertionError("invalid bounded session benchmark counters: " + str(values))
+    p50 = float(values["submit_p50_us"])
     p99 = float(values["submit_p99_us"])
     throughput = float(values["submit_calls_per_sec"])
-    if not 0 < p99 < float("inf") or not 0 < throughput < float("inf"):
+    if not 0 < p50 <= p99 < float("inf") or not 0 < throughput < float("inf"):
         raise AssertionError("invalid benchmark timing")
     return {
         "scope": "one fixed-grid 512-resting-slot C++ command-session matcher; 20K submits + 5K cancellations; not end-to-end platform",
         "instrumented_matching_submit_calls": 20000,
         "instrumented_cancel_calls": 5000,
         "intercepted_global_cpp_new_calls": 0,
+        "submit_p50_us": p50,
         "submit_p99_us": p99,
         "matching_only_submit_calls_per_sec": throughput,
         "method": "steady_clock timed submit_into calls, nearest-rank p99; process input/output and cancellation time excluded from throughput",
-        "not_proven": "no allocations in unrestricted C++ matcher, Python/SQL/Kafka, or full-platform p99/throughput",
+        "not_proven": "no allocations in Python/SQL/Kafka, unrestricted-size engine, or end-to-end full-platform p99/throughput",
     }
 
 
