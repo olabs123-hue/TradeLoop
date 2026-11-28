@@ -73,6 +73,21 @@ class Exchange:
     def _verify_matcher_session(self, db):
         """Never reinterpret committed commands with another collar or engine."""
         if not getattr(self, 'bounded_default', False):
+            # The one-release legacy fallback is for its own session only;
+            # never allow it to mutate history already admitted under an
+            # immutable bounded-collar contract.
+            if isinstance(db, sqlite3.Connection):
+                marker = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' "
+                    "AND name='bounded_session_config'").fetchone()
+            else:
+                marker = db.execute(
+                    "SELECT 1 FROM information_schema.tables "
+                    "WHERE table_schema=current_schema() "
+                    "AND table_name='bounded_session_config'").fetchone()
+            if marker:
+                raise RuntimeError(
+                    'legacy matcher cannot reopen an existing bounded session')
             return
         low, high = self.price_band
         db.execute("""CREATE TABLE IF NOT EXISTS bounded_session_config(
