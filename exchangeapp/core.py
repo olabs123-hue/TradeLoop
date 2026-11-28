@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
-from .price_bands import configured_band, is_bounded_binary, MAX_SESSION_UNIQUE_IDS
+from .price_bands import configured_band, is_bounded_binary, MAX_SESSION_UNIQUE_IDS, validate_band_pair
 
 MAX = 2**54
 
@@ -24,7 +24,7 @@ class TradingError(ValueError):
         self.status = status
 
 class Exchange:
-    def __init__(self, path, matching_binary=None, *, matcher_retries=0):
+    def __init__(self, path, matching_binary=None, *, matcher_retries=0, price_band=None):
         if type(matcher_retries) is not int or matcher_retries not in (0, 1):
             raise ValueError('matcher_retries must be 0 or 1')
         # Explicitly opt-in: only the deterministic, side-effect-free matcher
@@ -33,7 +33,8 @@ class Exchange:
         self.path = str(path)
         self.binary = str(matching_binary or os.environ.get('TRADELOOP_MATCHER', './build/bounded_matching_session'))
         # Fail startup before any transaction if the single active SIM book collar is invalid.
-        self.price_band = configured_band()
+        self.price_band = (configured_band() if price_band is None
+                           else validate_band_pair(*price_band))
         self.bounded_default = is_bounded_binary(self.binary)
         if not Path(self.binary).is_file():
             raise RuntimeError(f'C++ matching session executable not found: {self.binary}')
