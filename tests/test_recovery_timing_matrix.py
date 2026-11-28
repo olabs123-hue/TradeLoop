@@ -1,7 +1,7 @@
 """A recovery-time CV figure must have complete, finite lab evidence."""
 import copy
 import pytest
-from tools.cv_acceptance_report import (
+from tools.claims_acceptance_report import (
     EvidenceError, summarize_fault_verification_times,
 )
 
