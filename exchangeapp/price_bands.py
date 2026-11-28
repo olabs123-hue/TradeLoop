@@ -22,8 +22,13 @@ def configured_band(symbol: str = DEFAULT_SYMBOL) -> tuple[int, int]:
         high = int(os.getenv("TRADELOOP_PRICE_HIGH", "4096"))
     except ValueError as exc:
         raise ValueError("invalid SIM price band configuration") from exc
-    if low < 1 or high < low or high - low >= MAX_GRID_TICKS:
-        raise ValueError("SIM price band must contain 1..4096 positive ticks")
+    return validate_band_pair(low, high)
+
+
+def validate_band_pair(low: int, high: int) -> tuple[int, int]:
+    if (type(low) is not int or type(high) is not int or low < 1 or
+            high < low or high - low >= MAX_GRID_TICKS or high >= 2**54):
+        raise ValueError("price band must contain 1..4096 positive integer ticks")
     return low, high
 
 
