@@ -72,6 +72,17 @@ def test_reject_invalid_symbol_mapping(raw):
         parse_symbol_bands(raw)
 
 
+def test_reference_plus_minus_radius_per_symbol():
+    assert parse_symbol_bands(
+        '{"ALFA":{"reference_tick":100,"radius_ticks":10},'
+        '"BETA":{"reference_tick":200,"radius_ticks":10}}'
+    ) == {"ALFA":(90,110),"BETA":(190,210)}
+    with pytest.raises(ValueError, match="price band"):
+        parse_symbol_bands('{"ALFA":{"reference_tick":100,"radius_ticks":2100}}')
+    with pytest.raises(ValueError):
+        parse_symbol_bands('{"ALFA":{"reference_tick":100,"radius_ticks":true}}')
+
+
 def test_parse_valid_two_symbols():
     assert parse_symbol_bands('{"ALFA":[90,110],"BETA":[190,210]}')=={
         "ALFA":(90,110),"BETA":(190,210)}
