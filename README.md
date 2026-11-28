@@ -14,6 +14,12 @@ See [fresh Kafka topic replay](https://github.com/olabs123-hue/TradeLoop/pull/30
 
 This repository combines a C++17 price-time-priority matching engine, POSIX durable journal/replay experiments, a Kafka event export bridge, a local FastAPI risk prototype, and an **integrated simulation** using SQLite atomic settlement and a React/TypeScript trading terminal with isolated SIGKILL chaos demonstration. An optional Kafka-to-PostgreSQL mirror projects committed fills into a deduplicated PostgreSQL ledger.
 
+## Bounded default matcher (review candidate)
+
+This branch proposes a **default one-symbol SIM bounded matcher**, replacing the dynamic `matching_session` as the local demonstration default. The session has a configured band no wider than 4096 positive price ticks, 512 resting slots, order IDs 1..100000, and an explicit maximum command history; orders outside these limits are rejected instead of silently falling back. Existing books may not change the persisted price band.
+
+The old engine remains opt-in for one review/release cycle using `TRADELOOP_MATCHER=./build/matching_session`. Zero C++ allocations is a **matching-only, preallocated bounded engine property**, not a claim about FastAPI, PostgreSQL, Kafka or Python. See [MEASUREMENTS.md](MEASUREMENTS.md) for the reproducible five-run CI experiment and the ID-to-slot/price-collar interview sketch.
+
 ## Integrated demo
 
 **See [the complete local setup and important limitations](docs/INTEGRATED_DEMO.md).**
