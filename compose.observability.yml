@@ -17,4 +17,5 @@ services:
       - ./monitoring/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./monitoring/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./monitoring/tradeloop-dashboard.json:/var/lib/grafana/dashboards/tradeloop.json:ro
+      - ./monitoring/tradeloop-pg-reconciliation-dashboard.json:/var/lib/grafana/dashboards/tradeloop-pg-reconciliation.json:ro
     depends_on: [prometheus]
