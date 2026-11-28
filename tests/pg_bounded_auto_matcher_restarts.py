@@ -96,7 +96,7 @@ def run(rounds: int = 3) -> dict:
             # Seed through real bounded executable: wrapper only handles the
             # one crossing request, so the initial book is committed and known.
             x = seeded(dsn, str(BOUNDED))
-            auto = PostgresExchange(dsn, wrapper, matcher_retries=1)
+            auto = PostgresExchange(dsn, wrapper, matcher_retries=1, matcher_mode='bounded')
             before = x.state()
             started = time.monotonic()
             result = auto.place("AutoBuyer", "taker", "buy", 101, 2)
