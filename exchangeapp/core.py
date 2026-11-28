@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
-from .price_bands import configured_band, is_bounded_binary, MAX_SESSION_ORDER_ID
+from .price_bands import configured_band, is_bounded_binary, MAX_SESSION_UNIQUE_IDS
 
 MAX = 2**54
 
@@ -76,14 +76,14 @@ class Exchange:
         low, high = self.price_band
         db.execute("""CREATE TABLE IF NOT EXISTS bounded_session_config(
             symbol TEXT PRIMARY KEY, low_tick BIGINT NOT NULL,
-            high_tick BIGINT NOT NULL, max_order_id BIGINT NOT NULL)""")
+            high_tick BIGINT NOT NULL, max_unique_ids BIGINT NOT NULL)""")
         existing = db.execute(
-            "SELECT low_tick,high_tick,max_order_id FROM bounded_session_config "
+            "SELECT low_tick,high_tick,max_unique_ids FROM bounded_session_config "
             "WHERE symbol='SIM'").fetchone()
-        config = (low, high, MAX_SESSION_ORDER_ID)
+        config = (low, high, MAX_SESSION_UNIQUE_IDS)
         if existing is not None:
             stored = tuple(existing[k] for k in (
-                'low_tick', 'high_tick', 'max_order_id'))
+                'low_tick', 'high_tick', 'max_unique_ids'))
             if stored != config:
                 raise RuntimeError('existing SIM session price band or ID limit mismatch')
         else:
@@ -91,13 +91,13 @@ class Exchange:
             # prices and order IDs fall inside the new bounded domain.
             bad = db.execute(
                 "SELECT 1 FROM commands WHERE kind='N' "
-                "AND (price < ? OR price > ? OR order_id > ?) LIMIT 1",
-                config).fetchone()
+                "AND (price < ? OR price > ?) LIMIT 1",
+                (low, high)).fetchone()
             if bad is not None:
                 raise RuntimeError('existing order history is outside bounded matcher domain')
             db.execute(
                 "INSERT INTO bounded_session_config "
-                "(symbol,low_tick,high_tick,max_order_id) VALUES('SIM',?,?,?)",
+                "(symbol,low_tick,high_tick,max_unique_ids) VALUES('SIM',?,?,?)",
                 config)
 
     @contextmanager
@@ -164,9 +164,6 @@ class Exchange:
         if command['kind']=='N' and previous and previous[-1]['order_id']==command['order_id'] and previous[-1]['kind']=='N':
             previous.pop()
         if len(previous)>3000: raise TradingError('demo journal limit reached',503)
-        if (getattr(self, 'bounded_default', False) and
-                any(x['order_id'] > MAX_SESSION_ORDER_ID for x in previous+[command])):
-            raise TradingError('session order ID range exhausted; create a new isolated demo session',409)
         def cmd(x):
             if x['kind']=='C': return f"C {x['order_id']}"
             return f"N {x['order_id']} {x['side']} {x['price']} {x['quantity']}"
@@ -233,8 +230,6 @@ class Exchange:
             # SQLite command+reservations+settlement commit is atomic.
             row=db.execute("INSERT INTO commands(kind,order_id,side,price,quantity) VALUES('N',0,?,?,?)",('B' if side=='buy' else 'S',price,quantity))
             order_id=row.lastrowid
-            if getattr(self, 'bounded_default', False) and order_id > MAX_SESSION_ORDER_ID:
-                raise TradingError('session order ID range exhausted; create a new isolated demo session',409)
             db.execute('UPDATE commands SET order_id=? WHERE seq=?',(order_id,order_id))
             db.execute("INSERT INTO orders(id,account,request_key,fingerprint,side,limit_price,quantity,remaining,status) VALUES(?,?,?,?,?,?,?,?,'open')",
                        (order_id,account,request_key,finger,side,price,quantity,quantity))
@@ -246,6 +241,7 @@ class Exchange:
                 reason = event.get('reason')
                 if getattr(self, 'bounded_default', False) and reason in (
                     'resting capacity reached', 'trade buffer capacity too small',
+                    'session unique ID capacity reached',
                     'order ID outside configured range', 'duplicate order ID',
                     'limit price outside configured grid',
                 ):
