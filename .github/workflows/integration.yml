@@ -26,7 +26,7 @@ on:
       - 'monitoring/reconciliation_watchdog.py'
       - 'tests/test_reconciliation_watchdog.py'
       - 'tests/test_pg_bot_timing.py'
-      - 'tools/cv_acceptance_report.py'
+      - 'tools/claims_acceptance_report.py'
       - 'tests/test_kafka_postgres_live.py'
       - 'tests/broker_restart_recovery.py'
       - 'compose.full.yml'
