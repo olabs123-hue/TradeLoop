@@ -1,0 +1,28 @@
+# Optional, localhost-safe supervisory extension for the PostgreSQL-primary
+# fictional simulation. No host ports, Docker socket, or paid services.
+# Start only after the PG primary and independent projection are provisioned:
+# docker compose -f compose.full.yml -f compose.pg-observer.yml up -d postgres redpanda pg-observer
+services:
+  pg-observer:
+    build:
+      context: .
+      dockerfile: Dockerfile.pg-observer
+    command: ["python", "-m", "monitoring.local_observer",
+              "--dsn", "postgresql://tradeloop:tradeloop@postgres:5432/tradeloop",
+              "--schema", "tradeloop_primary_projection",
+              "--interval", "5"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 96
+    mem_limit: 192m
+    # No 'ports:' declaration. The exporter binds 127.0.0.1 inside
+    # its own container, and cannot be accessed over the host network.
