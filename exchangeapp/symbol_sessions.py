@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 
 from .core import Exchange
-from .price_bands import validate_band_pair
+from .price_bands import validate_band_pair, is_bounded_binary
 
 SYMBOL = re.compile(r"^[A-Z][A-Z0-9]{0,11}$")
 
@@ -50,6 +50,10 @@ class IsolatedSymbolSessions:
             if not isinstance(band,tuple) or len(band)!=2:
                 raise ValueError("invalid symbol band")
             self.bands[symbol]=validate_band_pair(*band)
+        binary = str(matcher or os.getenv(
+            "TRADELOOP_MATCHER", "./build/bounded_matching_session"))
+        if not is_bounded_binary(binary):
+            raise ValueError("isolated multi-symbol API requires bounded matcher")
         # Each independent Exchange owns a separate persistent book/ledger.
         # Do not use the same SQLite file for two configured symbols.
         for symbol in sorted(self.bands):
@@ -58,7 +62,7 @@ class IsolatedSymbolSessions:
             if target.is_symlink():
                 raise ValueError("symbol database must not be a symlink")
             self.sessions[symbol]=Exchange(
-                str(target), matcher, price_band=self.bands[symbol])
+                str(target), binary, price_band=self.bands[symbol])
 
     def exchange(self,symbol: str) -> Exchange:
         if symbol not in self.sessions:
