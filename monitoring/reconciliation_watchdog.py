@@ -152,7 +152,7 @@ def append_local_event(path: Path, event: dict) -> None:
     """
     if not path.is_absolute() or not path.parent.is_dir():
         raise ValueError("alert event path must be absolute and parent must exist")
-    payload = (json.dumps(event, sort_keys=True, separators=(",", ":")) + "\\n").encode("utf-8")
+    payload = (json.dumps(event, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:
         os.fchmod(fd, 0o600)
