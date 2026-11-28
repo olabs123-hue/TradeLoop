@@ -336,11 +336,11 @@ void indexed_bounded_tests() {
     assert(r.status == OrderStatus::Accepted && e.contains(6));
     assert(e.asks() == std::vector<Level>({{101, 1}}));
 }
-// 1,000 independent bounded-grid command sequences (40 operations each).
+// 10,000 independent bounded-grid command sequences (40 operations each).
 // This checks the actual allocation-free matching implementation against the
 // independent O(n) reference while keeping the price and ID bounds explicit.
 void indexed_reference_comparison() {
-    for (int round=0; round<1000; ++round) {
+    for (int round=0; round<10000; ++round) {
         std::mt19937_64 rng(0x1EDB00CULL +
             static_cast<std::uint64_t>(round) * 0x9e3779b97f4a7c15ULL);
         IndexedBoundedMatchingEngine indexed(256, 512, 80, 120);
@@ -372,6 +372,43 @@ void indexed_reference_comparison() {
             assert(indexed.resting_order_count()==reference.resting.size());
         }
     }
+}
+
+void indexed_default_rejection_boundaries() {
+    // The actual bounded executable uses a 1..4096 tick collar, 512
+    // resting slots, 100000 IDs, and a 512-trade preallocated result buffer.
+    IndexedBoundedMatchingEngine engine(2, 100000, 95, 105);
+    SubmitResult result;
+    result.trades.reserve(2);
+    result.reason.reserve(128);
+    engine.submit_into({100000, Side::Sell, OrderType::Limit, 100, 1}, result);
+    assert(result.status == OrderStatus::Accepted);
+    engine.submit_into({100001, Side::Buy, OrderType::Limit, 100, 1}, result);
+    assert(result.status == OrderStatus::Rejected &&
+           result.reason == "order ID outside configured range");
+    engine.submit_into({1, Side::Buy, OrderType::Limit, 106, 1}, result);
+    assert(result.status == OrderStatus::Rejected &&
+           result.reason == "limit price outside configured grid");
+    engine.submit_into({1, Side::Sell, OrderType::Limit, 100, 1}, result);
+    assert(result.status == OrderStatus::Accepted);
+    engine.submit_into({2, Side::Sell, OrderType::Limit, 104, 1}, result);
+    assert(result.status == OrderStatus::Rejected &&
+           result.reason == "resting capacity reached");
+    assert(engine.resting_order_count() == 2 && !engine.contains(2));
+    assert(engine.contains(100000) && engine.contains(1));
+
+    IndexedBoundedMatchingEngine short_buffer(2, 100000, 95, 105);
+    SubmitResult tiny;
+    tiny.trades.reserve(1);
+    tiny.reason.reserve(128);
+    short_buffer.submit_into({1, Side::Sell, OrderType::Limit, 100, 1}, tiny);
+    assert(tiny.status == OrderStatus::Rejected &&
+           tiny.reason == "trade buffer capacity too small");
+    assert(short_buffer.resting_order_count() == 0);
+    assert(!short_buffer.contains(1));
+    tiny.trades.reserve(2);
+    short_buffer.submit_into({1, Side::Sell, OrderType::Limit, 100, 1}, tiny);
+    assert(tiny.status == OrderStatus::Accepted);
 }
 
 void randomized_reference_comparison() {
@@ -472,6 +509,7 @@ int main() {
     bounded_capacity_tests();
     bounded_reference_comparison();
     indexed_bounded_tests();
+    indexed_default_rejection_boundaries();
     indexed_reference_comparison();
     randomized_reference_comparison();
     thousand_randomized_sequences();
