@@ -16,4 +16,4 @@ Run the tests after building the C++ binaries: `python -m pytest tests/test_matc
 
 The mirror is covered by `tests/test_matcher_mirror.py` for deterministic order/cancel parity, rollback omission, killed-worker recovery and rebuilt history. The [paired benchmark workflow](https://github.com/olabs123-hue/TradeLoop/actions/runs/45848906758) checks all last-command outcomes against fresh-process replay and stores results as a machine-readable artifact. On 120 commands, the median total was **30.717 ms** for the long-running mirror and **141.721 ms** for the repeated fresh processes (**4.614x**) across 3 independent trials. Both versions match results exactly.
 
-Do not put this figure on a CV as order-processing throughput, Kafka end-to-end latency, or PostgreSQL settlement speed. The mirror is intentionally disconnected from production order admission and settlement.
+Do not put this figure on a project summary as order-processing throughput, Kafka end-to-end latency, or PostgreSQL settlement speed. The mirror is intentionally disconnected from production order admission and settlement.
