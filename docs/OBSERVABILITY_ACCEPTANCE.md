@@ -18,4 +18,4 @@ The working dashboard is available only on the host at `http://127.0.0.1:3000` w
 
 The existing `tests/pg_metrics_live.py` separately verifies the PostgreSQL reconciliation exporter in live integration CI, including repeated scrapes, no missing fills/ledger imbalances, and 503/up-zero on unavailable projections. The new dashboard acceptance verifies the **demo metrics dashboard**; it does not yet connect the PostgreSQL projection exporter to the same Docker Prometheus instance or demonstrate a continuously hosted monitoring service.
 
-**CV claim boundary:** You may say you built and tested local Prometheus/Grafana monitoring with latency, activity and errors. Do not claim a production 24/7 observability deployment, hosted alerts, or end-to-end Kafka settlement SLO without those real deployments and measurements.
+**project summary claim boundary:** You may say you built and tested local Prometheus/Grafana monitoring with latency, activity and errors. Do not claim a production 24/7 observability deployment, hosted alerts, or end-to-end Kafka settlement SLO without those real deployments and measurements.
