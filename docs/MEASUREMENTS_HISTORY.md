@@ -1,4 +1,4 @@
-# TradeLoop CV claims — verified scope and evidence
+# TradeLoop project claims — verified scope and evidence
 
 This is an **educational simulated exchange**, not a production low-latency trading system. Every public claim must point to a reproducible test.
 
@@ -15,7 +15,7 @@ This is an **educational simulated exchange**, not a production low-latency trad
 | Kafka → PostgreSQL replica | `tests/test_kafka_postgres_live.py` / `.github/workflows/integration.yml` | Actual broker+DB CI runs and duplicate replay; PostgreSQL is a secondary projection, not authoritative settlement |
 | React terminal | `frontend/src/App.tsx`, CI `npm run build`, Docker smoke test | Demo account selection, order book, live WebSocket updates, fills, positions and mark-to-market P&L |
 
-## Responsible one-page CV wording (once tests pass)
+## Responsible public project summary wording (once tests pass)
 
 **TradeLoop — Real-Time Trading & Settlement Simulator | C++17 · Python · Kafka · PostgreSQL · FastAPI · React/TS**
 
@@ -103,7 +103,7 @@ The [paired benchmark run 45850164651](https://github.com/olabs123-hue/TradeLoop
 
 **Scope:** This is a single-host, sequential **SQLite** experiment, *not* full REST, Kafka, PostgreSQL-authoritative settlement or a production trading throughput claim. The worker remains private to its parent process; there is no distributed fencing or independent multi-node lease. The existing default and PostgreSQL primary paths are unchanged.
 
-## Six-phase engineering verification — CV claim boundaries
+## Six-phase engineering verification — project summary claim boundaries
 
 Verified C++ engine-only profile [run 45859383584](https://github.com/olabs123-hue/TradeLoop/actions/runs/45859383584):
 
@@ -116,7 +116,7 @@ A new `exchangeapp/event_replay.py` independently reconstructs fictional balance
 
 The local `exchangeapp.pg_metrics` exporter and `monitoring/` example provide reconciliation, outbox backlog and optional Kafka consumer committed-offset lag gauges, plus a Grafana JSON dashboard and local alert rules. These features are not deployed on any public infrastructure and do not measure true Kafka event age unless supplemented by a separate timestamp source.
 
-### Responsible interim CV description
+### Responsible interim project summary description
 
 **TradeLoop — Real-Time Trading & Settlement Simulator | C++17, FastAPI, Kafka/Redpanda, PostgreSQL, React/TypeScript**
 
