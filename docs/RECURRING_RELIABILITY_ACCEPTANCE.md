@@ -26,7 +26,7 @@ GitHub schedules can be delayed, disabled or skipped by the platform; failed job
 
 ## Why scope matters
 
-These additional gates are designed to detect regressions and make missed objectives visible, rather than changing test thresholds until the run becomes green. Even a passing scheduled pipeline does not demonstrate sustained production latency, a formal RTO/RPO, real-trading compliance, multi-node failover or always-on public monitoring. Do not use these numbers outside their CI laboratory qualifiers in a CV.
+These additional gates are designed to detect regressions and make missed objectives visible, rather than changing test thresholds until the run becomes green. Even a passing scheduled pipeline does not demonstrate sustained production latency, a formal RTO/RPO, real-trading compliance, multi-node failover or always-on public monitoring. Do not use these numbers outside their CI laboratory qualifiers in a project summary.
 
 ## First successful verification — 26 November 2026
 
