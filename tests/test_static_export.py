@@ -22,7 +22,7 @@ def test_static_export_has_only_two_files_and_relative_links(tmp_path):
     assert "Synthetic resting and completed orders" in document
     assert "Fictional executed trade" in document
     assert "prefers-reduced-motion" in document
-    assert "docs/CV_EVIDENCE.md" in document
+    assert "docs/MEASUREMENTS_HISTORY.md" in document
     assert "docs/PHASE_ACCEPTANCE.md" in document
     assert "actions/runs/45859383584" in document
     assert "actions/runs/45859859261" in document
