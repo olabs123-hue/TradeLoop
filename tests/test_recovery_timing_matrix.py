@@ -1,4 +1,4 @@
-"""A recovery-time CV figure must have complete, finite lab evidence."""
+"""A recovery-time project summary figure must have complete, finite lab evidence."""
 import copy
 import pytest
 from tools.claims_acceptance_report import (
