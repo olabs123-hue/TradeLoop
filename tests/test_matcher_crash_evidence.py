@@ -1,6 +1,6 @@
 """Check matcher SIGKILL recovery evidence is complete and conservative."""
 import pytest
-from tools.cv_acceptance_report import EvidenceError, validate_matcher_child_crash
+from tools.claims_acceptance_report import EvidenceError, validate_matcher_child_crash
 
 
 def proof():

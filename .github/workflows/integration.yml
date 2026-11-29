@@ -26,7 +26,7 @@ on:
       - 'monitoring/reconciliation_watchdog.py'
       - 'tests/test_reconciliation_watchdog.py'
       - 'tests/test_pg_bot_timing.py'
-      - 'tools/cv_acceptance_report.py'
+      - 'tools/claims_acceptance_report.py'
       - 'tests/test_kafka_postgres_live.py'
       - 'tests/broker_restart_recovery.py'
       - 'compose.full.yml'
@@ -248,8 +248,8 @@ jobs:
           name: pg-container-restart-${{ github.run_id }}
           path: benchmark-results/postgres-container-restart.json
           if-no-files-found: ignore
-      - name: Summarize verified CV benchmark evidence
-        run: python -m tools.cv_acceptance_report --folder benchmark-results --output benchmark-results/cv-acceptance.json
+      - name: Summarize verified benchmark evidence
+        run: python -m tools.claims_acceptance_report --folder benchmark-results --output benchmark-results/cv-acceptance.json
       - name: Enforce mode-specific eight-fault lab recovery verification budgets
         run: |
           python -m tools.chaos_lab_acceptance --input benchmark-results/cv-acceptance.json --output benchmark-results/chaos-lab-acceptance.json --enforce
