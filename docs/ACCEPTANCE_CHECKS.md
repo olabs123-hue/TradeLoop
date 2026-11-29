@@ -1,6 +1,6 @@
-# TradeLoop — original six-bullet CV acceptance gate
+# TradeLoop — original six-claim verification checklist
 
-The proposed CV text is a **target**, not a statement of completed production engineering. This report maps each requested claim to independently inspectable evidence. Financial activity is fictional.
+The proposed public project summary is a **target**, not a statement of completed production engineering. This report maps each requested claim to independently inspectable evidence. Financial activity is fictional.
 
 | Original bullet | Current evidence | Acceptance gate / remaining limit |
 |---|---|---|
@@ -20,7 +20,7 @@ The proposed CV text is a **target**, not a statement of completed production en
 - The bot benchmark now timestamps **every accepted fill immediately after its matching order returns**, not after the entire bot workload. It excludes (and counts) projections already completed before the caller's return instead of silently clamping negative samples. Its p99 is a nearest-rank percentile of nonnegative observations.
 - Run `python -m tests.pg_replay_matrix --trials 25` in disposable integration CI to reconstruct an identical saved committed-event snapshot in 25 independent decode/shuffle trials, requiring canonical state and hash equality each time.
 
-## Deployment and CV policy
+## Deployment and project summary policy
 
 The full simulator cannot be deployed to the open internet under current security controls; no Render service or URL is verified. The isolated static preview is an optional *separate* release, not a functional online exchange.
 
@@ -82,7 +82,7 @@ python -m tests.pg_bot_repeatability --rounds 3 --trades-per-bot 8 \
   --output benchmark-results/pg-bot-repeatability.json
 ```
 
-This experiment is a **repeatability diagnostic**, not a sustained production performance test. It still has a single serialized advisory-locked PostgreSQL market, no steady-state controlled order-arrival rate, no independent hosts or system load calibration, and no production response-time guarantee. It must not turn noisy CI p99 numbers into an unqualified CV settlement-lag SLO. The report is only verified once its GitHub Actions workflow passes.
+This experiment is a **repeatability diagnostic**, not a sustained production performance test. It still has a single serialized advisory-locked PostgreSQL market, no steady-state controlled order-arrival rate, no independent hosts or system load calibration, and no production response-time guarantee. It must not turn noisy CI p99 numbers into an unqualified project summary settlement-lag SLO. The report is only verified once its GitHub Actions workflow passes.
 
 ## Verified repeatability experiment — 26 November 2026
 
@@ -95,13 +95,13 @@ This experiment is a **repeatability diagnostic**, not a sustained production pe
 
 The 4-bot and 8-bot cohorts have severe p99 variability across the same CI runner and a growing committed event history. These values are intentionally reported **without cherry-picking**. They do **not** support a general real-time settlement SLA, predictable scaling with more bots, or the unrestricted claim that every fill is projected within an acceptable bound. The exactly-once accounting *effect* under at-least-once Kafka redelivery remains verified, but end-to-end performance optimization and multi-run steady-state load testing are **still outstanding**.
 
-This was tested with a globally serialized PostgreSQL market and Kafka offset commits after individual event persistence. Such architecture is a plausible source of latency under backlog; a causal profiling experiment is still needed before asserting which component dominates. Do not put a single p99 figure on your CV without stating its cohort and lab scope.
+This was tested with a globally serialized PostgreSQL market and Kafka offset commits after individual event persistence. Such architecture is a plausible source of latency under backlog; a causal profiling experiment is still needed before asserting which component dominates. Do not put a single p99 figure on your project summary without stating its cohort and lab scope.
 
 ## Fault verification timing aggregation (experimental)
 
-The CV acceptance aggregator now requires **exactly 8 finite, nonnegative timing observations**, one from each passing disposable fault-injection test. It keeps the trials separate by failure mode (three precommit client kills, one Kafka consumer crash/replay, one midtransaction PostgreSQL crash and three controlled PostgreSQL restarts), and reports both per-mode values and a clearly labelled maximum verification interval in seconds.
+The claims acceptance aggregator now requires **exactly 8 finite, nonnegative timing observations**, one from each passing disposable fault-injection test. It keeps the trials separate by failure mode (three precommit client kills, one Kafka consumer crash/replay, one midtransaction PostgreSQL crash and three controlled PostgreSQL restarts), and reports both per-mode values and a clearly labelled maximum verification interval in seconds.
 
-**Do not call that maximum a recovery-time SLA.** The clocks do not start at identical fault boundaries: some measure post-kill accounting checks, some include deliberate container stop/start, and others include Kafka consumer rebalancing and replay. The report carries `production_rto_proven: false` and is designed to reject missing, NaN, negative or infinite durations. A rigorous `recovery in X seconds` CV bullet would require an explicitly uniform availability-and-recovery experiment under stated fault modes, repeated production-like workloads and a defined RTO test criterion.
+**Do not call that maximum a recovery-time SLA.** The clocks do not start at identical fault boundaries: some measure post-kill accounting checks, some include deliberate container stop/start, and others include Kafka consumer rebalancing and replay. The report carries `production_rto_proven: false` and is designed to reject missing, NaN, negative or infinite durations. A rigorous `recovery in X seconds` project summary bullet would require an explicitly uniform availability-and-recovery experiment under stated fault modes, repeated production-like workloads and a defined RTO test criterion.
 
 ## Additional compiled matcher process SIGKILL (test beyond original eight)
 

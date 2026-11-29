@@ -2,7 +2,7 @@
 
 **Project boundary:** fictional-money engineering simulator. No public deployment, financial custody, or regulated trading claims. This document distinguishes an implemented component from a verifiable, production-scale achievement.
 
-| Phase | Components built or extended | Verification | Outstanding work before target CV wording |
+| Phase | Components built or extended | Verification | Outstanding work before target project summary wording |
 |---|---|---|---|
 | 1. C++ matching | Original price-time engine; opt-in capacity reservation, reused trade buffers, FIFO node recycling; separate bounded preallocated engine with indexed cancellation | C++ reference tests + allocation profiles; successful experimental CI run [45857725538](https://github.com/olabs123-hue/TradeLoop/actions/runs/45857725538) | Fixed-grid price-indexed prototype now exists and passes narrow tests; larger/adversarial order books, sustained p99, and a general production-like allocation guarantee remain unverified |
 | 2. Kafka / PG settlement | PG-authoritative experimental simulation, committed outbox, at-least-once Kafka publication, idempotent PG projection and reconciliation checker | Live Kafka/PG test [45858207671](https://github.com/olabs123-hue/TradeLoop/actions/runs/45858207671) | A 4-bot × 8-trade short-lived lag benchmark now exists; measurements vary across CI runs, so sustained p99/SLO, per-user security and complete fault tolerance remain unverified |
@@ -41,7 +41,7 @@ TRADELOOP_PG_DSN='<local PG DSN>' python -m exchangeapp.pg_metrics --port 9108
 
 The example Grafana JSON is at `monitoring/tradeloop-pg-reconciliation-dashboard.json` and a **host-native** Prometheus scrape example at `monitoring/prometheus-reconcile-host.yml`. The existing Docker Prometheus cannot scrape the host's loopback endpoint by default; do not assume this configuration is deployed or publicly accessible.
 
-**CV acceptance rule:** Replace each `[X]` only with a numerical result backed by a passing, repeatable benchmark and a clear description of what was measured. Do not add the proposed Render URL until a deployment genuinely exists and is security-approved.
+**project summary acceptance rule:** Replace each `[X]` only with a numerical result backed by a passing, repeatable benchmark and a clear description of what was measured. Do not add the proposed Render URL until a deployment genuinely exists and is security-approved.
 
 ## Additional CI evidence
 

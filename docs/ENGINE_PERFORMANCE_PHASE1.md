@@ -33,7 +33,7 @@ The independent reference oracle in `tests/engine_tests.cpp` checks 10,000 seede
 1. Record the baseline and review allocation counts by workload scenario.
 2. Compare preallocated storage, bounded result buffers and order-index structures against the reference oracle without changing settlement semantics.
 3. Add separate cold/warm and matching-heavy workloads; avoid mixing results from different conditions.
-4. Only after tests and repeated benchmarks pass, put measured p99, throughput and allocation claims on the CV.
+4. Only after tests and repeated benchmarks pass, put measured p99, throughput and allocation claims on the project summary.
 
 The engine-only benchmark does **not** include FastAPI, network hops, Kafka, PostgreSQL, ledger posts, session management or durability. This is fictional trading simulation code; no live/real-money deployment is approved.
 
@@ -73,7 +73,7 @@ The standard reference-oracle test executes **10,000 seeded operations** with th
 
 `benchmarks/bounded_profile.cpp` explicitly checks intercepted C++ global `new`/`new[]` calls **during `submit_into` only** for 10,000 alternating one-lot sell/buy pairs (20,000 accepted orders), using an eight-slot preallocated engine and eight pre-reserved trade results. It fails if any instrumented allocation occurs or output differs from the standard matcher; this is a **restricted micro-workload**. It does not cover other allocator APIs, hidden library allocations, multiple threads, large books, serialization, storage, settlement or networking. The reported overall throughput also includes oracle comparison, unlike the p99 latency.
 
-Only if the CI run passes may we say *this one preallocated bounded hot path had zero intercepted new/new[] calls for that workload*. It does not validate the original CV's unqualified zero-allocation critical-path statement, and this slow-scan prototype has not been evaluated for general low-latency throughput.
+Only if the CI run passes may we say *this one preallocated bounded hot path had zero intercepted new/new[] calls for that workload*. It does not validate the original project summary's unqualified zero-allocation critical-path statement, and this slow-scan prototype has not been evaluated for general low-latency throughput.
 
 ## Indexed cancellation and mixed-operation bounded test
 

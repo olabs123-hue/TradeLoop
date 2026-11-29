@@ -20,7 +20,7 @@ Run `python -m pytest tests/test_portfolio_preview.py -q` to verify read-only ro
 
 **Do not deploy to Render or another public host yet.** The full trading gateway explicitly blocks public deployments and is unaffected by this preview. Although this isolated app has a smaller attack surface, publishing any new service requires a specific configuration/security review, including host routing, TLS, user tracking, abusive requests and information disclosure, plus a tested staging URL. The requested `tradeloop-olabs123.onrender.com` address has not been provisioned or verified.
 
-CV: use the GitHub repository; do not list the preview as live until a separately approved deployment is actually accessible and checked.
+project summary: use the GitHub repository; do not list the preview as live until a separately approved deployment is actually accessible and checked.
 
 ## Portable static preview artifact (new, not deployed)
 

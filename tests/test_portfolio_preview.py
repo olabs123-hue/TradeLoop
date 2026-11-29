@@ -18,7 +18,7 @@ def test_preview_is_static_and_read_only():
     assert 'href="#main"' in html.text
     assert 'aria-label="TradeLoop architecture"' in html.text
     assert "Verified engineering experiments" in html.text
-    assert "docs/CV_EVIDENCE.md" in html.text
+    assert "docs/MEASUREMENTS_HISTORY.md" in html.text
     assert html.headers["x-frame-options"] == "DENY"
     assert "frame-ancestors 'none'" in html.headers["content-security-policy"]
     assert html.headers["cache-control"] == "no-store"

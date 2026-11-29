@@ -2,7 +2,7 @@
 
 **TradeLoop is a fictional-money software engineering simulator**, not a public brokerage, production exchange, custody platform, deployed API, or trading/settlement SLO.
 
-## Final local engineering acceptance by original CV topic
+## Final local engineering acceptance by original project summary topic
 
 | Original target | What is verified | Critical boundary |
 |---|---|---|

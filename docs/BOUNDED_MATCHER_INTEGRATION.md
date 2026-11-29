@@ -30,7 +30,7 @@ The optional binary is **not** an approval to deploy the trading API publicly, s
 
 `tests/test_optin_bounded_session.py` now streams 20,000 accepted fictional limit orders and 5,000 cancellations through this **real opt-in command executable** in 5,000 deterministic FIFO cycles, requiring `intercepted_new_calls=0`. This is stronger than a microbenchmark-only allocation check, but **still not proof** that the whole trading platform or default unrestricted engine allocates no memory.
 
-Run the full integrated CI workflow to verify this. Do not use the zero-intercept figure in the original CV without stating the restricted bounded matching path and explicit test workload.
+Run the full integrated CI workflow to verify this. Do not use the zero-intercept figure in the original project summary without stating the restricted bounded matching path and explicit test workload.
 
 ## Coherent profile of the same opt-in session
 

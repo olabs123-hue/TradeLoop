@@ -25,7 +25,7 @@ The artifact **`artifacts/default-bounded-5run.json`** contains the per-run and 
 - `matching_only_submissions_per_second`
 - `intercepted_cpp_new_calls`
 
-Only actual **post-CI** numbers belong in the final CV. Matching-only throughput excludes JSON parsing, process launch, gateway, network, SQL and Kafka. The timed benchmark is a finite, single-host synthetic workload, **not a production SLO**.
+Only actual **post-CI** numbers belong in the final project summary. Matching-only throughput excludes JSON parsing, process launch, gateway, network, SQL and Kafka. The timed benchmark is a finite, single-host synthetic workload, **not a production SLO**.
 
 The C++ reference-model acceptance runs 10,000 seeded 40-command bounded-grid sequences (including market orders, cancels, band rejection and capacity rejection), plus 200 additional seeded sparse 64-bit external-ID sequences and explicit trade-buffer/unique-ID-capacity tests. The same committed-event ledger and replay integrations must pass before the pull request can be merged.
 
