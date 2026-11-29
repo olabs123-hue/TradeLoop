@@ -119,7 +119,7 @@ a{color:#8ed9ff;text-underline-offset:3px}a:focus-visible{outline:3px solid #8ed
 Matching, durability, Kafka delivery and replay are covered separately by reproducible CI tests.</p>
 <p><a href="/api/preview">View sanitized fixture JSON</a></p>
 <p><a href="https://github.com/olabs123-hue/TradeLoop">Explore the complete source code</a></p>
-<p><a href="https://github.com/olabs123-hue/TradeLoop/blob/main/docs/CV_EVIDENCE.md">Read measured results and CV evidence</a></p>
+<p><a href="https://github.com/olabs123-hue/TradeLoop/blob/main/docs/MEASUREMENTS_HISTORY.md">Read measured results and supporting evidence</a></p>
 <p><a href="https://github.com/olabs123-hue/TradeLoop/blob/main/docs/PHASE_ACCEPTANCE.md">Review verification and limitations by phase</a></p>
 </section>
 </div><section class="section" aria-labelledby="proof-title" style="margin-top:18px"><h2 id="proof-title">Verified engineering experiments</h2>
