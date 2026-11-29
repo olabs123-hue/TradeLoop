@@ -63,13 +63,13 @@ In the React sidebar, paste the generated key into **DEMO ACCESS**, then click *
 4. **Operations:** No secrets manager, automated key rotation, TLS reverse proxy, backups/restore drills, production alerts, abuse controls, independent security review or approved public deployment.
 5. **Accounting:** Simulated cash/inventory conservation and a fictional P&L mark are not equivalent to a regulated settlement engine, fees, real fiat custody, corporate actions or multi-asset risk.
 
-## Interview / CV proof points
+## Engineering verification highlights
 
 The strongest **demonstrated** claims are: integrated C++17 matching + React + FastAPI; atomic simulated settlement with balanced cash and inventory postings; durable command/event replay; tested process-crash rollback; Kafka idempotent PostgreSQL projection; independent reconciliation checks. State the scope as **simulation** and describe measured throughput with benchmark environment and workload. Never equate the C++ microbenchmark with end-to-end latency.
 
 ## Versioning and publication
 
-This repository is a **portfolio-grade local engineering demo**, not a production release. No live website URL should be placed on a CV until a specific hosted service is created, security reviewed, and verified. Source repository: https://github.com/olabs123-hue/TradeLoop.
+This repository is a **portfolio-grade local engineering demo**, not a production release. No live website URL should be placed on a project summary until a specific hosted service is created, security reviewed, and verified. Source repository: https://github.com/olabs123-hue/TradeLoop.
 
 ## Verified extension — individual accounts and single-broker outage recovery
 
