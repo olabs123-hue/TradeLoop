@@ -5,8 +5,6 @@ on:
       - 'portfolio_preview/**'
       - 'scripts/build_render_preview.sh'
       - 'docs/STATIC_PREVIEW_DEPLOYMENT.md'
-      - 'scripts/build_render_preview.sh'
-      - 'docs/STATIC_PREVIEW_DEPLOYMENT.md'
       - 'tests/test_portfolio_preview.py'
       - 'tests/test_static_export.py'
       - 'tests/test_static_release_audit.py'
@@ -15,6 +13,8 @@ on:
   pull_request:
     paths:
       - 'portfolio_preview/**'
+      - 'scripts/build_render_preview.sh'
+      - 'docs/STATIC_PREVIEW_DEPLOYMENT.md'
       - 'tests/test_portfolio_preview.py'
       - '.github/workflows/portfolio-preview.yml'
   workflow_dispatch:
