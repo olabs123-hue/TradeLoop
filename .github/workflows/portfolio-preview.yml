@@ -3,6 +3,10 @@ on:
   push:
     paths:
       - 'portfolio_preview/**'
+      - 'scripts/build_render_preview.sh'
+      - 'docs/STATIC_PREVIEW_DEPLOYMENT.md'
+      - 'scripts/build_render_preview.sh'
+      - 'docs/STATIC_PREVIEW_DEPLOYMENT.md'
       - 'tests/test_portfolio_preview.py'
       - 'tests/test_static_export.py'
       - 'tests/test_static_release_audit.py'
@@ -45,8 +49,8 @@ jobs:
           assert all(not any(name == root or name.startswith(root + '.') for root in forbidden) for name in imports), imports
           print('PASS standalone static preview has no trading/database imports')
           PY
-      - name: Export static-only recruiter preview
-        run: python -m portfolio_preview.export_static --output dist/portfolio-preview
+      - name: Run exact Render build script (without pip --user)
+        run: bash scripts/build_render_preview.sh
       - name: Verify export has exactly two safe files
         run: |
           python - <<'PY'
